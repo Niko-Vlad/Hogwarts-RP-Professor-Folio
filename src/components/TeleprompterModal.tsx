@@ -38,114 +38,143 @@ interface CueSlide {
 
 function buildCueSlides(lesson: FlattenedLesson): CueSlide[] {
   const cues: CueSlide[] = [];
+  const practicePhase = `III · ${lesson.practice.activityTitle.trim() || 'Practical Activity'}`;
 
   lesson.opening.meCommands.forEach((m, i) =>
     cues.push({ key: `open-me-${i}`, phase: 'I · Opening & Hook', kind: 'me', label: m.label, text: m.command })
   );
-  cues.push({
-    key: 'open-hook',
-    phase: 'I · Opening & Hook',
-    kind: 'spoken',
-    label: 'Opening Hook',
-    text: lesson.opening.hook,
-  });
-  cues.push({
-    key: 'open-context',
-    phase: 'I · Opening & Hook',
-    kind: 'spoken',
-    label: 'Class Framing',
-    text: lesson.opening.context,
-  });
-  cues.push({
-    key: 'open-warmup',
-    phase: 'I · Opening & Hook',
-    kind: 'qa',
-    label: 'Warm-Up Q&A',
-    text: lesson.opening.warmupPrompt.question,
-    secondary: `Expected Answer: ${lesson.opening.warmupPrompt.answer}`,
-  });
+  if (lesson.opening.hook.trim()) {
+    cues.push({
+      key: 'open-hook',
+      phase: 'I · Opening & Hook',
+      kind: 'spoken',
+      label: 'Opening Hook',
+      text: lesson.opening.hook,
+    });
+  }
+  if (lesson.opening.context.trim()) {
+    cues.push({
+      key: 'open-context',
+      phase: 'I · Opening & Hook',
+      kind: 'spoken',
+      label: 'Class Framing',
+      text: lesson.opening.context,
+    });
+  }
+  if (lesson.opening.warmupPrompt.question.trim() || lesson.opening.warmupPrompt.answer.trim()) {
+    cues.push({
+      key: 'open-warmup',
+      phase: 'I · Opening & Hook',
+      kind: 'qa',
+      label: 'Warm-Up Q&A',
+      text: lesson.opening.warmupPrompt.question.trim() || lesson.opening.warmupPrompt.answer,
+      secondary:
+        lesson.opening.warmupPrompt.question.trim() && lesson.opening.warmupPrompt.answer.trim()
+          ? `Expected Answer: ${lesson.opening.warmupPrompt.answer}`
+          : undefined,
+    });
+  }
 
   lesson.core.meCommands.forEach((m, i) =>
     cues.push({ key: `core-me-${i}`, phase: 'II · Core Lore & Mechanics', kind: 'me', label: m.label, text: m.command })
   );
-  lesson.core.points.forEach((p, i) =>
+  lesson.core.points.forEach((p, i) => {
+    if (!p.heading.trim() && !p.detail.trim()) return;
     cues.push({
       key: `core-pt-${i}`,
       phase: 'II · Core Lore & Mechanics',
       kind: 'spoken',
-      label: p.heading,
-      text: p.detail,
-    })
-  );
-  cues.push({
-    key: 'core-pitfall',
-    phase: 'II · Core Lore & Mechanics',
-    kind: 'pitfall',
-    label: 'Common Pitfall & Correction',
-    text: `Mistake: ${lesson.core.pitfall.mistake}`,
-    secondary: `Fix: ${lesson.core.pitfall.correction}`,
+      label: p.heading.trim() || `Point ${i + 1}`,
+      text: p.detail.trim() || p.heading.trim(),
+    });
   });
+  if (lesson.core.pitfall.mistake.trim() || lesson.core.pitfall.correction.trim()) {
+    cues.push({
+      key: 'core-pitfall',
+      phase: 'II · Core Lore & Mechanics',
+      kind: 'pitfall',
+      label: 'Common Pitfall & Correction',
+      text: lesson.core.pitfall.mistake.trim()
+        ? `Mistake: ${lesson.core.pitfall.mistake}`
+        : `Fix: ${lesson.core.pitfall.correction}`,
+      secondary:
+        lesson.core.pitfall.mistake.trim() && lesson.core.pitfall.correction.trim()
+          ? `Fix: ${lesson.core.pitfall.correction}`
+          : undefined,
+    });
+  }
 
   lesson.practice.meCommands.forEach((m, i) =>
     cues.push({
       key: `prac-me-${i}`,
-      phase: `III · ${lesson.practice.activityTitle}`,
+      phase: practicePhase,
       kind: 'me',
       label: m.label,
       text: m.command,
     })
   );
-  cues.push({
-    key: 'prac-setup',
-    phase: `III · ${lesson.practice.activityTitle}`,
-    kind: 'spoken',
-    label: 'Activity Setup',
-    text: lesson.practice.setup,
-  });
-  lesson.practice.steps.forEach((s, i) =>
+  if (lesson.practice.setup.trim()) {
+    cues.push({
+      key: 'prac-setup',
+      phase: practicePhase,
+      kind: 'spoken',
+      label: 'Activity Setup',
+      text: lesson.practice.setup,
+    });
+  }
+  lesson.practice.steps.forEach((s, i) => {
+    if (!s.trim()) return;
     cues.push({
       key: `prac-step-${i}`,
-      phase: `III · ${lesson.practice.activityTitle}`,
+      phase: practicePhase,
       kind: 'spoken',
       label: `Practice Step ${i + 1}`,
       text: s,
-    })
-  );
-  cues.push({
-    key: 'prac-stretch',
-    phase: `III · ${lesson.practice.activityTitle}`,
-    kind: 'spoken',
-    label: 'Stretch Challenge',
-    text: lesson.practice.stretchChallenge,
+    });
   });
+  if (lesson.practice.stretchChallenge.trim()) {
+    cues.push({
+      key: 'prac-stretch',
+      phase: practicePhase,
+      kind: 'spoken',
+      label: 'Stretch Challenge',
+      text: lesson.practice.stretchChallenge,
+    });
+  }
 
   lesson.closing.meCommands.forEach((m, i) =>
     cues.push({ key: `close-me-${i}`, phase: 'IV · Review & Dismissal', kind: 'me', label: m.label, text: m.command })
   );
-  lesson.closing.reviewQA.forEach((qa, i) =>
+  lesson.closing.reviewQA.forEach((qa, i) => {
+    if (!qa.question.trim() && !qa.answer.trim()) return;
     cues.push({
       key: `close-qa-${i}`,
       phase: 'IV · Review & Dismissal',
       kind: 'qa',
       label: `Review Question ${i + 1}`,
-      text: qa.question,
-      secondary: `Expected Answer: ${qa.answer}`,
-    })
-  );
-  cues.push({
-    key: 'close-hw',
-    phase: 'IV · Review & Dismissal',
-    kind: 'spoken',
-    label: 'Homework Assignment',
-    text: lesson.closing.homework,
+      text: qa.question.trim() || qa.answer,
+      secondary:
+        qa.question.trim() && qa.answer.trim() ? `Expected Answer: ${qa.answer}` : undefined,
+    });
   });
-  cues.push({
-    key: 'close-takeaway',
-    phase: 'IV · Review & Dismissal',
-    kind: 'spoken',
-    label: 'Key Takeaway',
-    text: lesson.closing.takeaway,
-  });
+  if (lesson.closing.homework.trim()) {
+    cues.push({
+      key: 'close-hw',
+      phase: 'IV · Review & Dismissal',
+      kind: 'spoken',
+      label: 'Homework Assignment',
+      text: lesson.closing.homework,
+    });
+  }
+  if (lesson.closing.takeaway.trim()) {
+    cues.push({
+      key: 'close-takeaway',
+      phase: 'IV · Review & Dismissal',
+      kind: 'spoken',
+      label: 'Key Takeaway',
+      text: lesson.closing.takeaway,
+    });
+  }
 
   return cues;
 }
@@ -200,7 +229,41 @@ export function TeleprompterModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, cues, cueIndex, onClose, onCopyCommand]);
 
-  if (!isOpen || cues.length === 0) return null;
+  if (!isOpen) return null;
+
+  if (cues.length === 0) {
+    return (
+      <div
+        className="no-print fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Lesson Teleprompter Present Mode"
+        onClick={onClose}
+      >
+        <div
+          className="apple-popover w-full max-w-md rounded-2xl p-6 text-center space-y-4"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Presentation className="w-7 h-7 mx-auto" style={{ color: 'var(--accent-ink)' }} />
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+              {lesson.title}
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+              This lesson doesn&apos;t have any spoken cues or /me commands yet. Use Edit to add content whenever you&apos;re ready.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-lg text-xs folio-cta"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const current = cues[Math.min(cueIndex, cues.length - 1)];
   const nextCue = cueIndex + 1 < cues.length ? cues[cueIndex + 1] : null;

@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Plus,
+  RotateCcw,
+  Save,
   Sparkles,
   Trash2,
   Wand2,
@@ -27,6 +29,7 @@ export interface LessonEditorResult {
   yearKey: YearBandKey;
   isExistingBuiltin: boolean;
   createdAt?: number;
+  keepOpen?: boolean;
 }
 
 interface LessonEditorModalProps {
@@ -165,6 +168,138 @@ function isValidMeCommand(cmd: string): boolean {
   return /^\/me [a-z]/.test(cmd) && cmd.length <= 180;
 }
 
+const EDITOR_DRAFTS_STORAGE_KEY = 'clr_hogwarts_editor_drafts_v1';
+const VALID_TABS: EditorTab[] = ['basics', 'opening', 'core', 'practice', 'closing'];
+
+interface SavedEditorDraftEntry {
+  draft: DraftState;
+  activeTab: EditorTab;
+  updatedAt: number;
+}
+
+function getInitialDraftKey(
+  mode: LessonEditorMode,
+  sourceLesson?: FlattenedLesson | null
+): string {
+  if (mode === 'create') return 'new';
+  return `${mode}:${sourceLesson?.id ?? 'unknown'}`;
+}
+
+function serializeDraft(d: DraftState): string {
+  return JSON.stringify({
+    subjectId: d.subjectId,
+    yearKey: d.yearKey,
+    title: d.title,
+    canon: d.canon,
+    openingMes: d.openingMes,
+    hook: d.hook,
+    context: d.context,
+    warmupQuestion: d.warmupQuestion,
+    warmupAnswer: d.warmupAnswer,
+    coreMes: d.coreMes,
+    corePoints: d.corePoints,
+    pitfallMistake: d.pitfallMistake,
+    pitfallCorrection: d.pitfallCorrection,
+    practiceMes: d.practiceMes,
+    activityTitle: d.activityTitle,
+    setup: d.setup,
+    steps: d.steps,
+    stretchChallenge: d.stretchChallenge,
+    closingMes: d.closingMes,
+    reviewQA: d.reviewQA,
+    homework: d.homework,
+    takeaway: d.takeaway,
+  });
+}
+
+function readSavedDraftMap(): Record<string, SavedEditorDraftEntry> {
+  try {
+    const raw = window.localStorage.getItem(EDITOR_DRAFTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, SavedEditorDraftEntry>;
+  } catch {
+    return {};
+  }
+}
+
+function readSavedDraft(key: string): SavedEditorDraftEntry | null {
+  try {
+    const entry = readSavedDraftMap()[key];
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      !entry.draft ||
+      typeof entry.draft !== 'object' ||
+      typeof entry.updatedAt !== 'number'
+    ) {
+      return null;
+    }
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedDraft(key: string, entry: SavedEditorDraftEntry): void {
+  try {
+    const map = readSavedDraftMap();
+    map[key] = entry;
+    window.localStorage.setItem(EDITOR_DRAFTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or serialization issues silently
+  }
+}
+
+function clearSavedDraft(...keys: string[]): void {
+  try {
+    const map = readSavedDraftMap();
+    let changed = false;
+    for (const key of keys) {
+      if (key && key in map) {
+        delete map[key];
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (Object.keys(map).length === 0) {
+      window.localStorage.removeItem(EDITOR_DRAFTS_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(EDITOR_DRAFTS_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors silently
+  }
+}
+
+function hasCustomMeContent(list: MeCommand[]): boolean {
+  return list.some((m) => {
+    const cmd = m.command.trim().toLowerCase();
+    return cmd.length > 0 && cmd !== '/me';
+  });
+}
+
+function normalizeSavedMes(list: MeCommand[]): MeCommand[] {
+  return list
+    .filter((m) => {
+      const cmd = m.command.trim();
+      return cmd.length > 0 && cmd.toLowerCase() !== '/me';
+    })
+    .map((m) => {
+      const trimmed = m.command.trim();
+      const command = /^\/me\s+/i.test(trimmed) ? trimmed : `/me ${trimmed}`;
+      return {
+        label: m.label.trim() || 'Class Action',
+        command,
+      };
+    });
+}
+
+function formatShortTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 export function LessonEditorModal({
   isOpen,
   mode,
@@ -180,17 +315,246 @@ export function LessonEditorModal({
   const [draft, setDraft] = useState<DraftState>(() =>
     buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson)
   );
+  const [baselineJson, setBaselineJson] = useState<string>(() =>
+    serializeDraft(buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson))
+  );
+  const [persistedAsEditId, setPersistedAsEditId] = useState<string | null>(null);
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [backdropHint, setBackdropHint] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const prevOpenRef = useRef(false);
+  const backdropTimerRef = useRef<number | null>(null);
+
+  const initialDraftKey = getInitialDraftKey(mode, sourceLesson);
+  const effectiveDraftKey = persistedAsEditId ? `edit:${persistedAsEditId}` : initialDraftKey;
+  const isDirty = serializeDraft(draft) !== baselineJson;
 
   useEffect(() => {
-    if (isOpen) {
-      setDraft(buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson));
+    const justOpened = isOpen && !prevOpenRef.current;
+    prevOpenRef.current = isOpen;
+    if (!justOpened) return;
+
+    const base = buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson);
+    const baseJson = serializeDraft(base);
+    setBaselineJson(baseJson);
+    setPersistedAsEditId(null);
+    setLastSavedAt(null);
+    setConfirmClose(false);
+    setBackdropHint(false);
+    setErrors([]);
+
+    const saved = readSavedDraft(initialDraftKey);
+    if (saved && serializeDraft(saved.draft) !== baseJson) {
+      setDraft({ ...base, ...saved.draft });
+      setActiveTab(VALID_TABS.includes(saved.activeTab) ? saved.activeTab : 'basics');
+      setRestoredAt(saved.updatedAt);
+    } else {
+      if (saved) clearSavedDraft(initialDraftKey);
+      setDraft(base);
       setActiveTab('basics');
-      setErrors([]);
+      setRestoredAt(null);
     }
-  }, [isOpen, mode, defaultSubjectId, defaultYearKey, sourceLesson]);
+  }, [isOpen, mode, defaultSubjectId, defaultYearKey, sourceLesson, initialDraftKey]);
+
+  useEffect(() => {
+    if (!isOpen || !isDirty) return;
+    const timer = window.setTimeout(() => {
+      writeSavedDraft(effectiveDraftKey, {
+        draft,
+        activeTab,
+        updatedAt: Date.now(),
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, isDirty, draft, activeTab, effectiveDraftKey]);
+
+  useEffect(() => {
+    if (!isOpen || !isDirty) return;
+    const flush = () => {
+      writeSavedDraft(effectiveDraftKey, {
+        draft,
+        activeTab,
+        updatedAt: Date.now(),
+      });
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => window.removeEventListener('beforeunload', flush);
+  }, [isOpen, isDirty, draft, activeTab, effectiveDraftKey]);
+
+  useEffect(() => {
+    return () => {
+      if (backdropTimerRef.current) window.clearTimeout(backdropTimerRef.current);
+    };
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (!isDirty) {
+      onClose();
+      return;
+    }
+    setConfirmClose(true);
+  }, [isDirty, onClose]);
+
+  const handleSave = useCallback(
+    (keepOpen: boolean) => {
+      const errs: string[] = [];
+      if (!draft.title.trim()) {
+        errs.push('Lesson Title is required (Basics tab).');
+      }
+
+      if (errs.length > 0) {
+        setErrors(errs);
+        setActiveTab('basics');
+        setConfirmClose(false);
+        return;
+      }
+
+      const now = Date.now();
+      const resolvedCreatedAt = draft.createdAt ?? now;
+      const isExistingBuiltin = mode === 'edit' && !sourceLesson?.isCustom;
+
+      const lesson: LessonPlan = {
+        id: draft.id,
+        title: draft.title.trim(),
+        canon: draft.canon.trim(),
+        opening: {
+          meCommands: normalizeSavedMes(draft.openingMes),
+          hook: draft.hook.trim(),
+          context: draft.context.trim(),
+          warmupPrompt: {
+            question: draft.warmupQuestion.trim(),
+            answer: draft.warmupAnswer.trim(),
+          },
+        },
+        core: {
+          meCommands: normalizeSavedMes(draft.coreMes),
+          points: draft.corePoints
+            .filter((p) => p.heading.trim() || p.detail.trim())
+            .map((p) => ({ heading: p.heading.trim(), detail: p.detail.trim() })),
+          pitfall: {
+            mistake: draft.pitfallMistake.trim(),
+            correction: draft.pitfallCorrection.trim(),
+          },
+        },
+        practice: {
+          meCommands: normalizeSavedMes(draft.practiceMes),
+          activityTitle: draft.activityTitle.trim(),
+          setup: draft.setup.trim(),
+          steps: draft.steps.map((s) => s.trim()).filter(Boolean),
+          stretchChallenge: draft.stretchChallenge.trim(),
+        },
+        closing: {
+          meCommands: normalizeSavedMes(draft.closingMes),
+          reviewQA: draft.reviewQA
+            .filter((q) => q.question.trim() || q.answer.trim())
+            .map((q) => ({ question: q.question.trim(), answer: q.answer.trim() })),
+          homework: draft.homework.trim(),
+          takeaway: draft.takeaway.trim(),
+        },
+      };
+
+      clearSavedDraft(initialDraftKey, effectiveDraftKey, `edit:${draft.id}`);
+
+      onSave({
+        lesson,
+        subjectId: draft.subjectId,
+        yearKey: draft.yearKey,
+        isExistingBuiltin,
+        createdAt: resolvedCreatedAt,
+        keepOpen,
+      });
+
+      if (keepOpen) {
+        const nextDraft = draft.createdAt ? draft : { ...draft, createdAt: resolvedCreatedAt };
+        if (nextDraft !== draft) {
+          setDraft(nextDraft);
+        }
+        setBaselineJson(serializeDraft(nextDraft));
+        if (mode !== 'edit') {
+          setPersistedAsEditId(draft.id);
+        }
+        setLastSavedAt(now);
+        setRestoredAt(null);
+        setConfirmClose(false);
+        setBackdropHint(false);
+        setErrors([]);
+      }
+    },
+    [draft, mode, sourceLesson, initialDraftKey, effectiveDraftKey, onSave]
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleSave(true);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (confirmClose) {
+          setConfirmClose(false);
+        } else {
+          requestClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, confirmClose, handleSave, requestClose]);
 
   if (!isOpen) return null;
+
+  const handleDiscardDraft = () => {
+    clearSavedDraft(initialDraftKey, effectiveDraftKey);
+    const fresh = buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson);
+    setDraft(fresh);
+    setBaselineJson(serializeDraft(fresh));
+    setRestoredAt(null);
+    setConfirmClose(false);
+    setErrors([]);
+  };
+
+  const triggerBackdropHint = () => {
+    setBackdropHint(true);
+    if (backdropTimerRef.current) window.clearTimeout(backdropTimerRef.current);
+    backdropTimerRef.current = window.setTimeout(() => setBackdropHint(false), 3000);
+  };
+
+  const tabHasContent: Record<EditorTab, boolean> = {
+    basics: Boolean(draft.title.trim() || draft.canon.trim()),
+    opening: Boolean(
+      hasCustomMeContent(draft.openingMes) ||
+        draft.hook.trim() ||
+        draft.context.trim() ||
+        draft.warmupQuestion.trim() ||
+        draft.warmupAnswer.trim()
+    ),
+    core: Boolean(
+      hasCustomMeContent(draft.coreMes) ||
+        draft.corePoints.some((p) => p.heading.trim() || p.detail.trim()) ||
+        draft.pitfallMistake.trim() ||
+        draft.pitfallCorrection.trim()
+    ),
+    practice: Boolean(
+      hasCustomMeContent(draft.practiceMes) ||
+        draft.activityTitle.trim() ||
+        draft.setup.trim() ||
+        draft.steps.some((s) => s.trim()) ||
+        draft.stretchChallenge.trim()
+    ),
+    closing: Boolean(
+      hasCustomMeContent(draft.closingMes) ||
+        draft.reviewQA.some((q) => q.question.trim() || q.answer.trim()) ||
+        draft.homework.trim() ||
+        draft.takeaway.trim()
+    ),
+  };
 
   const renderMeEditor = (
     list: MeCommand[],
@@ -220,198 +584,108 @@ export function LessonEditorModal({
         </button>
       </div>
 
-      {list.map((item, idx) => {
-        const valid = isValidMeCommand(item.command);
-        const len = item.command.length;
-        return (
-          <div
-            key={idx}
-            className="space-y-2 rounded-xl p-2.5 border"
-            style={{ background: 'var(--me-bg)', borderColor: 'var(--hairline)' }}
-          >
-            <div className="flex items-center gap-2">
+      {list.length === 0 ? (
+        <p className="text-xs italic py-1" style={{ color: 'var(--ink-subtle)' }}>
+          None added yet — optional.
+        </p>
+      ) : (
+        list.map((item, idx) => {
+          const valid = isValidMeCommand(item.command);
+          const len = item.command.length;
+          return (
+            <div
+              key={idx}
+              className="space-y-2 rounded-xl p-2.5 border"
+              style={{ background: 'var(--me-bg)', borderColor: 'var(--hairline)' }}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={item.label}
+                  onChange={(e) => {
+                    const next = [...list];
+                    next[idx] = { ...item, label: e.target.value };
+                    onChange(next);
+                  }}
+                  placeholder="Action label (e.g. Tap Lectern)"
+                  className="flex-1 rounded-lg px-2.5 py-1 text-xs border focus:outline-none"
+                  style={{
+                    background: 'var(--input-bg)',
+                    borderColor: 'var(--hairline)',
+                    color: 'var(--ink)',
+                  }}
+                />
+                <span
+                  className="font-mono-cmd text-[10px] px-1.5 py-0.5 rounded border tabular-nums"
+                  style={
+                    len > 180
+                      ? { borderColor: 'rgba(239,68,68,0.45)', color: '#f87171', background: 'var(--pitfall-bg)' }
+                      : valid
+                      ? { borderColor: 'var(--me-copied-border)', color: 'var(--me-copied-ink)', background: 'var(--me-copied-bg)' }
+                      : { borderColor: 'var(--hairline)', color: 'var(--ink-muted)', background: 'var(--surface-subtle)' }
+                  }
+                >
+                  {len}/180
+                </span>
+                {!valid && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = [...list];
+                      next[idx] = { ...item, command: fixMeCommandText(item.command) };
+                      onChange(next);
+                    }}
+                    title="Auto-prefix '/me ' with lowercase verb"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border"
+                    style={{
+                      borderColor: 'var(--accent-border)',
+                      color: 'var(--accent-ink)',
+                      background: 'var(--accent-soft)',
+                    }}
+                  >
+                    <Wand2 className="w-2.5 h-2.5" /> Fix
+                  </button>
+                )}
+                {list.length > minCount && (
+                  <button
+                    type="button"
+                    onClick={() => onChange(list.filter((_, i) => i !== idx))}
+                    className="p-1 opacity-75 hover:opacity-100"
+                    style={{ color: 'var(--danger-ink)' }}
+                    aria-label="Remove /me command"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
               <input
                 type="text"
-                value={item.label}
+                value={item.command}
                 onChange={(e) => {
                   const next = [...list];
-                  next[idx] = { ...item, label: e.target.value };
+                  next[idx] = { ...item, command: e.target.value };
                   onChange(next);
                 }}
-                placeholder="Action label (e.g. Tap Lectern)"
-                className="flex-1 rounded-lg px-2.5 py-1 text-xs border focus:outline-none"
+                placeholder="/me taps the chalk sharply against the slate..."
+                className="w-full font-mono-cmd rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none"
                 style={{
                   background: 'var(--input-bg)',
                   borderColor: 'var(--hairline)',
-                  color: 'var(--ink)',
+                  color: 'var(--me-ink)',
                 }}
               />
-              <span
-                className="font-mono-cmd text-[10px] px-1.5 py-0.5 rounded border tabular-nums"
-                style={
-                  len > 180
-                    ? { borderColor: 'rgba(239,68,68,0.45)', color: '#f87171', background: 'var(--pitfall-bg)' }
-                    : valid
-                    ? { borderColor: 'var(--me-copied-border)', color: 'var(--me-copied-ink)', background: 'var(--me-copied-bg)' }
-                    : { borderColor: 'var(--hairline)', color: 'var(--ink-muted)', background: 'var(--surface-subtle)' }
-                }
-              >
-                {len}/180
-              </span>
-              {!valid && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = [...list];
-                    next[idx] = { ...item, command: fixMeCommandText(item.command) };
-                    onChange(next);
-                  }}
-                  title="Auto-prefix '/me ' with lowercase verb"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border"
-                  style={{
-                    borderColor: 'var(--accent-border)',
-                    color: 'var(--accent-ink)',
-                    background: 'var(--accent-soft)',
-                  }}
-                >
-                  <Wand2 className="w-2.5 h-2.5" /> Fix
-                </button>
-              )}
-              {list.length > minCount && (
-                <button
-                  type="button"
-                  onClick={() => onChange(list.filter((_, i) => i !== idx))}
-                  className="p-1 opacity-75 hover:opacity-100"
-                  style={{ color: 'var(--danger-ink)' }}
-                  aria-label="Remove /me command"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+              {!valid && item.command.trim() !== '/me' && (
+                <p className="text-[11px]" style={{ color: 'var(--accent-ink)' }}>
+                  Tip: RP servers usually prefer <code className="font-mono-cmd">/me </code> + lowercase verb and ≤ 180 chars.
+                </p>
               )}
             </div>
-
-            <input
-              type="text"
-              value={item.command}
-              onChange={(e) => {
-                const next = [...list];
-                next[idx] = { ...item, command: e.target.value };
-                onChange(next);
-              }}
-              placeholder="/me taps the chalk sharply against the slate..."
-              className="w-full font-mono-cmd rounded-lg px-2.5 py-1.5 text-xs border focus:outline-none"
-              style={{
-                background: 'var(--input-bg)',
-                borderColor: 'var(--hairline)',
-                color: 'var(--me-ink)',
-              }}
-            />
-            {!valid && item.command.trim() !== '/me' && (
-              <p className="text-[11px]" style={{ color: 'var(--accent-ink)' }}>
-                Must start with <code className="font-mono-cmd">/me </code> + lowercase letter and stay ≤ 180 chars.
-              </p>
-            )}
-          </div>
-        );
-      })}
+          );
+        })
+      )}
     </div>
   );
-
-  const handleSave = () => {
-    const errs: string[] = [];
-    if (!draft.title.trim()) errs.push('Lesson Title is required (Basics tab).');
-    if (!draft.canon.trim()) errs.push('Canon Lore Anchor is required (Basics tab).');
-    if (!draft.hook.trim()) errs.push('Opening Hook is required (Opening tab).');
-    if (!draft.context.trim()) errs.push('Class Framing is required (Opening tab).');
-    if (!draft.warmupQuestion.trim() || !draft.warmupAnswer.trim()) {
-      errs.push('Warm-Up Question and Answer are required (Opening tab).');
-    }
-    if (draft.corePoints.filter((p) => p.heading.trim() && p.detail.trim()).length < 2) {
-      errs.push('Add at least 2 complete Core Lore points (Core Lore tab).');
-    }
-    if (!draft.pitfallMistake.trim() || !draft.pitfallCorrection.trim()) {
-      errs.push('Common Pitfall mistake and correction are required (Core Lore tab).');
-    }
-    if (!draft.activityTitle.trim() || !draft.setup.trim()) {
-      errs.push('Activity Title and Setup are required (Practice tab).');
-    }
-    if (draft.steps.filter((s) => s.trim()).length < 2) {
-      errs.push('Provide at least 2 Practice Steps (Practice tab).');
-    }
-    if (draft.reviewQA.filter((q) => q.question.trim() && q.answer.trim()).length < 1) {
-      errs.push('Provide at least 1 Review Q&A item (Closing tab).');
-    }
-    if (!draft.homework.trim() || !draft.takeaway.trim()) {
-      errs.push('Homework and Key Takeaway are required (Closing tab).');
-    }
-
-    const allMes = [
-      ...draft.openingMes,
-      ...draft.coreMes,
-      ...draft.practiceMes,
-      ...draft.closingMes,
-    ];
-    allMes.forEach((m, idx) => {
-      if (!m.label.trim()) errs.push(`/me #${idx + 1} needs a label.`);
-      if (!isValidMeCommand(m.command)) {
-        errs.push(`/me #${idx + 1} ("${m.label || 'untitled'}") must start with "/me " + lowercase and be ≤ 180 chars.`);
-      }
-    });
-
-    if (errs.length > 0) {
-      setErrors(errs);
-      return;
-    }
-
-    const isExistingBuiltin = mode === 'edit' && !sourceLesson?.isCustom;
-    const lesson: LessonPlan = {
-      id: draft.id,
-      title: draft.title.trim(),
-      canon: draft.canon.trim(),
-      opening: {
-        meCommands: draft.openingMes.map((m) => ({ label: m.label.trim(), command: m.command.trim() })),
-        hook: draft.hook.trim(),
-        context: draft.context.trim(),
-        warmupPrompt: {
-          question: draft.warmupQuestion.trim(),
-          answer: draft.warmupAnswer.trim(),
-        },
-      },
-      core: {
-        meCommands: draft.coreMes.map((m) => ({ label: m.label.trim(), command: m.command.trim() })),
-        points: draft.corePoints
-          .filter((p) => p.heading.trim() && p.detail.trim())
-          .map((p) => ({ heading: p.heading.trim(), detail: p.detail.trim() })),
-        pitfall: {
-          mistake: draft.pitfallMistake.trim(),
-          correction: draft.pitfallCorrection.trim(),
-        },
-      },
-      practice: {
-        meCommands: draft.practiceMes.map((m) => ({ label: m.label.trim(), command: m.command.trim() })),
-        activityTitle: draft.activityTitle.trim(),
-        setup: draft.setup.trim(),
-        steps: draft.steps.map((s) => s.trim()).filter(Boolean),
-        stretchChallenge: draft.stretchChallenge.trim() || 'Challenge confident students to demonstrate silently or explain the underlying magical principle.',
-      },
-      closing: {
-        meCommands: draft.closingMes.map((m) => ({ label: m.label.trim(), command: m.command.trim() })),
-        reviewQA: draft.reviewQA
-          .filter((q) => q.question.trim() && q.answer.trim())
-          .map((q) => ({ question: q.question.trim(), answer: q.answer.trim() })),
-        homework: draft.homework.trim(),
-        takeaway: draft.takeaway.trim(),
-      },
-    };
-
-    onSave({
-      lesson,
-      subjectId: draft.subjectId,
-      yearKey: draft.yearKey,
-      isExistingBuiltin,
-      createdAt: draft.createdAt,
-    });
-  };
 
   const isEditingBuiltin = mode === 'edit' && !sourceLesson?.isCustom;
   const titleText =
@@ -426,7 +700,9 @@ export function LessonEditorModal({
   return (
     <div
       className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) triggerBackdropHint();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={titleText}
@@ -440,16 +716,24 @@ export function LessonEditorModal({
           className="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--hairline)' }}
         >
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
-            <h2 className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-ink)' }} />
+            <h2 className="text-[15px] font-semibold truncate" style={{ color: 'var(--ink)' }}>
               {titleText}
             </h2>
+            {isDirty && (
+              <span
+                className="text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent-ink)' }}
+              >
+                Unsaved draft
+              </span>
+            )}
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="apple-icon-btn w-8 h-8"
+            onClick={requestClose}
+            className="apple-icon-btn w-8 h-8 shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -464,15 +748,23 @@ export function LessonEditorModal({
           <div className="apple-segmented">
             {TABS.map((t) => {
               const active = activeTab === t.id;
+              const filled = tabHasContent[t.id];
               return (
                 <button
                   key={t.id}
                   type="button"
                   data-active={active}
                   onClick={() => setActiveTab(t.id)}
-                  className="apple-segmented-item px-3 py-1.5 text-xs whitespace-nowrap"
+                  className="apple-segmented-item px-3 py-1.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5"
                 >
-                  {t.label}
+                  <span>{t.label}</span>
+                  {filled && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ background: active ? 'var(--ink)' : 'var(--accent-ink)' }}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -481,6 +773,30 @@ export function LessonEditorModal({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm" style={{ color: 'var(--ink)' }}>
+          {restoredAt !== null && (
+            <div
+              className="rounded-xl px-3.5 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2"
+              style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)', color: 'var(--ink)' }}
+            >
+              <span>
+                Restored your unfinished draft from {formatShortTime(restoredAt)}.
+              </span>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border folio-hover"
+                style={{
+                  background: 'var(--surface-elevated)',
+                  borderColor: 'var(--hairline-strong)',
+                  color: 'var(--danger-ink)',
+                }}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Discard Draft</span>
+              </button>
+            </div>
+          )}
+
           {errors.length > 0 && (
             <div
               className="rounded-xl p-3 border text-xs space-y-1"
@@ -546,7 +862,9 @@ export function LessonEditorModal({
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>Canon Lore Anchor</span>
+                <span className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
+                  Canon Lore Anchor <span className="opacity-70">(optional)</span>
+                </span>
                 <input
                   type="text"
                   value={draft.canon}
@@ -556,6 +874,17 @@ export function LessonEditorModal({
                   style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
                 />
               </label>
+
+              <p
+                className="text-xs rounded-xl px-3.5 py-2.5 border"
+                style={{
+                  background: 'var(--surface-subtle)',
+                  borderColor: 'var(--hairline)',
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                Only a <strong style={{ color: 'var(--ink)' }}>Lesson Title</strong> is required to save. Leave any other tabs or sections blank and come back to finish them anytime — your edits also autosave as a local draft while typing.
+              </p>
             </div>
           )}
 
@@ -564,7 +893,7 @@ export function LessonEditorModal({
               {renderMeEditor(
                 draft.openingMes,
                 (next) => setDraft({ ...draft, openingMes: next }),
-                1,
+                0,
                 'Opening'
               )}
 
@@ -622,7 +951,7 @@ export function LessonEditorModal({
               {renderMeEditor(
                 draft.coreMes,
                 (next) => setDraft({ ...draft, coreMes: next }),
-                1,
+                0,
                 'Core Lore'
               )}
 
@@ -647,26 +976,30 @@ export function LessonEditorModal({
                   </button>
                 </div>
 
-                {draft.corePoints.map((pt, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl p-3 border space-y-2"
-                    style={{ background: 'var(--surface-subtle)', borderColor: 'var(--hairline)' }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={pt.heading}
-                        onChange={(e) => {
-                          const next = [...draft.corePoints];
-                          next[idx] = { ...pt, heading: e.target.value };
-                          setDraft({ ...draft, corePoints: next });
-                        }}
-                        placeholder={`Point ${idx + 1} Heading (2–5 words)`}
-                        className="flex-1 border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none"
-                        style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
-                      />
-                      {draft.corePoints.length > 2 && (
+                {draft.corePoints.length === 0 ? (
+                  <p className="text-xs italic py-1" style={{ color: 'var(--ink-subtle)' }}>
+                    None added yet — optional.
+                  </p>
+                ) : (
+                  draft.corePoints.map((pt, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl p-3 border space-y-2"
+                      style={{ background: 'var(--surface-subtle)', borderColor: 'var(--hairline)' }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={pt.heading}
+                          onChange={(e) => {
+                            const next = [...draft.corePoints];
+                            next[idx] = { ...pt, heading: e.target.value };
+                            setDraft({ ...draft, corePoints: next });
+                          }}
+                          placeholder={`Point ${idx + 1} Heading (2–5 words)`}
+                          className="flex-1 border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none"
+                          style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
+                        />
                         <button
                           type="button"
                           onClick={() =>
@@ -675,27 +1008,28 @@ export function LessonEditorModal({
                               corePoints: draft.corePoints.filter((_, i) => i !== idx),
                             })
                           }
+                          aria-label={`Remove core point ${idx + 1}`}
                           className="p-1 opacity-75 hover:opacity-100"
                           style={{ color: 'var(--danger-ink)' }}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={pt.detail}
+                        onChange={(e) => {
+                          const next = [...draft.corePoints];
+                          next[idx] = { ...pt, detail: e.target.value };
+                          setDraft({ ...draft, corePoints: next });
+                        }}
+                        placeholder="Lore details, casting nuance, or historical facts..."
+                        className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                        style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
+                      />
                     </div>
-                    <textarea
-                      rows={2}
-                      value={pt.detail}
-                      onChange={(e) => {
-                        const next = [...draft.corePoints];
-                        next[idx] = { ...pt, detail: e.target.value };
-                        setDraft({ ...draft, corePoints: next });
-                      }}
-                      placeholder="Lore details, casting nuance, or historical facts..."
-                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
-                    />
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <div
@@ -731,7 +1065,7 @@ export function LessonEditorModal({
               {renderMeEditor(
                 draft.practiceMes,
                 (next) => setDraft({ ...draft, practiceMes: next }),
-                2,
+                0,
                 'Practical Drill'
               )}
 
@@ -774,34 +1108,39 @@ export function LessonEditorModal({
                     <Plus className="w-3 h-3" /> Add Step
                   </button>
                 </div>
-                {draft.steps.map((step, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="text-xs w-12 shrink-0 tabular-nums" style={{ color: 'var(--ink-subtle)' }}>
-                      Step {idx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      value={step}
-                      onChange={(e) => {
-                        const next = [...draft.steps];
-                        next[idx] = e.target.value;
-                        setDraft({ ...draft, steps: next });
-                      }}
-                      className="flex-1 border rounded-lg px-3 py-1.5 text-xs focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
-                    />
-                    {draft.steps.length > 2 && (
+                {draft.steps.length === 0 ? (
+                  <p className="text-xs italic py-1" style={{ color: 'var(--ink-subtle)' }}>
+                    None added yet — optional.
+                  </p>
+                ) : (
+                  draft.steps.map((step, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="text-xs w-12 shrink-0 tabular-nums" style={{ color: 'var(--ink-subtle)' }}>
+                        Step {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={step}
+                        onChange={(e) => {
+                          const next = [...draft.steps];
+                          next[idx] = e.target.value;
+                          setDraft({ ...draft, steps: next });
+                        }}
+                        className="flex-1 border rounded-lg px-3 py-1.5 text-xs focus:outline-none"
+                        style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
+                      />
                       <button
                         type="button"
                         onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, i) => i !== idx) })}
+                        aria-label={`Remove practice step ${idx + 1}`}
                         className="p-1 opacity-75 hover:opacity-100"
                         style={{ color: 'var(--danger-ink)' }}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                    )}
-                  </div>
-                ))}
+                    </div>
+                  ))
+                )}
               </div>
 
               <label className="block space-y-1">
@@ -823,7 +1162,7 @@ export function LessonEditorModal({
               {renderMeEditor(
                 draft.closingMes,
                 (next) => setDraft({ ...draft, closingMes: next }),
-                1,
+                0,
                 'Closing & Dismissal'
               )}
 
@@ -846,55 +1185,60 @@ export function LessonEditorModal({
                   </button>
                 </div>
 
-                {draft.reviewQA.map((qa, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl p-3 border space-y-2"
-                    style={{ background: 'var(--surface-subtle)', borderColor: 'var(--hairline)' }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
-                        Question {idx + 1}
-                      </span>
-                      {draft.reviewQA.length > 1 && (
+                {draft.reviewQA.length === 0 ? (
+                  <p className="text-xs italic py-1" style={{ color: 'var(--ink-subtle)' }}>
+                    None added yet — optional.
+                  </p>
+                ) : (
+                  draft.reviewQA.map((qa, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl p-3 border space-y-2"
+                      style={{ background: 'var(--surface-subtle)', borderColor: 'var(--hairline)' }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
+                          Question {idx + 1}
+                        </span>
                         <button
                           type="button"
                           onClick={() =>
                             setDraft({ ...draft, reviewQA: draft.reviewQA.filter((_, i) => i !== idx) })
                           }
+                          aria-label={`Remove review question ${idx + 1}`}
                           className="p-1 opacity-75 hover:opacity-100"
                           style={{ color: 'var(--danger-ink)' }}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                      </div>
+                      <input
+                        type="text"
+                        value={qa.question}
+                        onChange={(e) => {
+                          const next = [...draft.reviewQA];
+                          next[idx] = { ...qa, question: e.target.value };
+                          setDraft({ ...draft, reviewQA: next });
+                        }}
+                        placeholder="Question..."
+                        className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                        style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
+                      />
+                      <input
+                        type="text"
+                        value={qa.answer}
+                        onChange={(e) => {
+                          const next = [...draft.reviewQA];
+                          next[idx] = { ...qa, answer: e.target.value };
+                          setDraft({ ...draft, reviewQA: next });
+                        }}
+                        placeholder="Expected answer..."
+                        className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+                        style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
+                      />
                     </div>
-                    <input
-                      type="text"
-                      value={qa.question}
-                      onChange={(e) => {
-                        const next = [...draft.reviewQA];
-                        next[idx] = { ...qa, question: e.target.value };
-                        setDraft({ ...draft, reviewQA: next });
-                      }}
-                      placeholder="Question..."
-                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
-                    />
-                    <input
-                      type="text"
-                      value={qa.answer}
-                      onChange={(e) => {
-                        const next = [...draft.reviewQA];
-                        next[idx] = { ...qa, answer: e.target.value };
-                        setDraft({ ...draft, reviewQA: next });
-                      }}
-                      placeholder="Expected answer..."
-                      className="w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
-                      style={{ background: 'var(--input-bg)', borderColor: 'var(--hairline)', color: 'var(--ink)' }}
-                    />
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <label className="block space-y-1">
@@ -922,32 +1266,105 @@ export function LessonEditorModal({
           )}
         </div>
 
+        {confirmClose && (
+          <div
+            className="px-5 py-3 border-t flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs"
+            style={{
+              background: 'var(--pitfall-bg)',
+              borderColor: 'var(--pitfall-border)',
+              color: 'var(--ink)',
+            }}
+          >
+            <span className="font-medium">
+              You have unsaved changes. Save your progress before closing?
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  clearSavedDraft(initialDraftKey, effectiveDraftKey);
+                  setConfirmClose(false);
+                  onClose();
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border folio-hover"
+                style={{
+                  borderColor: 'var(--danger-border)',
+                  color: 'var(--danger-ink)',
+                  background: 'var(--surface-elevated)',
+                }}
+              >
+                Discard Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClose(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border folio-hover"
+                style={{
+                  borderColor: 'var(--hairline-strong)',
+                  color: 'var(--ink)',
+                  background: 'var(--surface-elevated)',
+                }}
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSave(false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs folio-cta"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Save &amp; Close</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Footer */}
         <div
-          className="px-5 py-3 border-t flex items-center justify-between gap-3 shrink-0"
+          className="px-5 py-3 border-t flex flex-wrap items-center justify-between gap-3 shrink-0"
           style={{ borderColor: 'var(--hairline)', background: 'var(--surface-subtle)' }}
         >
-          <span className="text-xs" style={{ color: 'var(--ink-subtle)' }}>
-            {isEditingBuiltin
+          <span className="text-xs" style={{ color: backdropHint ? 'var(--accent-ink)' : 'var(--ink-subtle)' }}>
+            {backdropHint
+              ? 'Click Save Progress, Save & Close, or Cancel to exit safely.'
+              : lastSavedAt && !isDirty
+              ? `Saved at ${formatShortTime(lastSavedAt)} · Ready to keep editing or close`
+              : isDirty
+              ? 'Draft autosaved locally · Ctrl+S saves anytime'
+              : isEditingBuiltin
               ? 'Edits save locally over the built-in lesson; revert to default anytime.'
               : 'Saved locally & synced to folio-data.json'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-medium border"
+              onClick={requestClose}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium border folio-hover"
               style={{ borderColor: 'var(--hairline)', color: 'var(--ink-muted)' }}
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave(true)}
+              title="Save your progress now and keep editing (Ctrl+S)"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border folio-hover"
+              style={{
+                background: 'var(--accent-soft)',
+                borderColor: 'var(--accent-border)',
+                color: 'var(--accent-ink)',
+              }}
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Progress</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs folio-cta"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{mode === 'edit' ? 'Save Changes' : 'Save Lesson'}</span>
+              <span>Save &amp; Close</span>
             </button>
           </div>
         </div>

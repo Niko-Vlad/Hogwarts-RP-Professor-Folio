@@ -195,25 +195,32 @@ export async function exportBlackboardHandoutPng(
     leftY += 34;
 
     const points = lesson.core.points.slice(0, 4);
-    for (let i = 0; i < points.length; i++) {
-      if (leftY > 775) break;
-      const pt = points[i];
-      ctx.fillStyle = '#f2ece1';
-      ctx.font = '600 20px "Segoe UI", system-ui, sans-serif';
-      const headLines = wrapLines(ctx, `${i + 1}. ${pt.heading}`, colWidth - 10, 1);
-      if (headLines[0]) {
-        ctx.fillText(headLines[0], leftX, leftY);
-        leftY += 26;
-      }
+    if (points.length === 0) {
+      ctx.fillStyle = 'rgba(236, 230, 218, 0.65)';
+      ctx.font = 'italic 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('Notes in progress.', leftX, leftY);
+    } else {
+      for (let i = 0; i < points.length; i++) {
+        if (leftY > 775) break;
+        const pt = points[i];
+        ctx.fillStyle = '#f2ece1';
+        ctx.font = '600 20px "Segoe UI", system-ui, sans-serif';
+        const headText = pt.heading.trim() || `Study Point ${i + 1}`;
+        const headLines = wrapLines(ctx, `${i + 1}. ${headText}`, colWidth - 10, 1);
+        if (headLines[0]) {
+          ctx.fillText(headLines[0], leftX, leftY);
+          leftY += 26;
+        }
 
-      ctx.fillStyle = 'rgba(236, 230, 218, 0.78)';
-      ctx.font = '400 18px "Segoe UI", system-ui, sans-serif';
-      const detailLines = wrapLines(ctx, pt.detail, colWidth - 22, 2);
-      for (const dl of detailLines) {
-        ctx.fillText(dl, leftX + 20, leftY);
-        leftY += 24;
+        ctx.fillStyle = 'rgba(236, 230, 218, 0.78)';
+        ctx.font = '400 18px "Segoe UI", system-ui, sans-serif';
+        const detailLines = wrapLines(ctx, pt.detail, colWidth - 22, 2);
+        for (const dl of detailLines) {
+          ctx.fillText(dl, leftX + 20, leftY);
+          leftY += 24;
+        }
+        leftY += 16;
       }
-      leftY += 16;
     }
 
     // Right Column: Practical Focus + Key Takeaway
@@ -225,7 +232,8 @@ export async function exportBlackboardHandoutPng(
 
     ctx.fillStyle = '#f2ece1';
     ctx.font = '600 21px "Segoe UI", system-ui, sans-serif';
-    const pracTitleLines = wrapLines(ctx, lesson.practice.activityTitle, colWidth, 2);
+    const pracHeading = lesson.practice.activityTitle.trim() || 'Practical Activity';
+    const pracTitleLines = wrapLines(ctx, pracHeading, colWidth, 2);
     for (const pl of pracTitleLines) {
       ctx.fillText(pl, rightX, rightY);
       rightY += 28;
@@ -234,7 +242,12 @@ export async function exportBlackboardHandoutPng(
 
     ctx.fillStyle = 'rgba(236, 230, 218, 0.8)';
     ctx.font = '400 18px "Segoe UI", system-ui, sans-serif';
-    const pracSetupLines = wrapLines(ctx, lesson.practice.setup, colWidth, 4);
+    const pracSetupLines = wrapLines(
+      ctx,
+      lesson.practice.setup.trim() || 'Practical instructions in progress.',
+      colWidth,
+      4
+    );
     for (const sl of pracSetupLines) {
       ctx.fillText(sl, rightX, rightY);
       rightY += 25;
@@ -248,7 +261,10 @@ export async function exportBlackboardHandoutPng(
 
     ctx.fillStyle = 'rgba(244, 238, 224, 0.9)';
     ctx.font = 'italic 20px Georgia, serif';
-    const takeawayLines = wrapLines(ctx, `“${lesson.closing.takeaway}”`, colWidth, 4);
+    const takeawayText = lesson.closing.takeaway.trim()
+      ? `“${lesson.closing.takeaway.trim()}”`
+      : 'Lesson summary in progress.';
+    const takeawayLines = wrapLines(ctx, takeawayText, colWidth, 4);
     for (const tl of takeawayLines) {
       ctx.fillText(tl, rightX, rightY);
       rightY += 28;
@@ -271,7 +287,12 @@ export async function exportBlackboardHandoutPng(
 
     ctx.fillStyle = '#f5efe4';
     ctx.font = '400 21px "Segoe UI", system-ui, sans-serif';
-    const hwLines = wrapLines(ctx, lesson.closing.homework, width - 220, 3);
+    const hwLines = wrapLines(
+      ctx,
+      lesson.closing.homework.trim() || 'No homework assigned.',
+      width - 220,
+      3
+    );
     let hwY = hwBoxY + 72;
     for (const hl of hwLines) {
       ctx.fillText(hl, 110, hwY);

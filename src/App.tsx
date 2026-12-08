@@ -856,7 +856,6 @@ export default function App() {
           return;
         }
         if (editorState.open) {
-          setEditorState((s) => ({ ...s, open: false }));
           return;
         }
         if (professorModalOpen) {
@@ -1356,13 +1355,15 @@ export default function App() {
         ...prev,
         [result.lesson.id]: override,
       }));
-      setEditorState({ open: false, mode: 'create', sourceLesson: null });
+      if (!result.keepOpen) {
+        setEditorState({ open: false, mode: 'create', sourceLesson: null });
+      }
       setSearchQuery('');
       setLessonFilter('all');
       setSubjectId(result.subjectId);
       setYearKey(result.yearKey);
       setTopicId(result.lesson.id);
-      showToast('Lesson changes saved!');
+      showToast(result.keepOpen ? 'Progress saved — keep editing anytime!' : 'Lesson changes saved!');
       return;
     }
 
@@ -1378,13 +1379,15 @@ export default function App() {
       const exists = prev.some((c) => c.id === record.id);
       return exists ? prev.map((c) => (c.id === record.id ? record : c)) : [...prev, record];
     });
-    setEditorState({ open: false, mode: 'create', sourceLesson: null });
+    if (!result.keepOpen) {
+      setEditorState({ open: false, mode: 'create', sourceLesson: null });
+    }
     setSearchQuery('');
     setLessonFilter('all');
     setSubjectId(record.subjectId);
     setYearKey(record.yearKey);
     setTopicId(record.id);
-    showToast('Custom lesson saved!');
+    showToast(result.keepOpen ? 'Progress saved — keep editing anytime!' : 'Custom lesson saved!');
   };
 
   const handleInlineUpdateLesson = (nextPlan: LessonPlan) => {

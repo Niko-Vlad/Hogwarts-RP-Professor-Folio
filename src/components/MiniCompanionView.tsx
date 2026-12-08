@@ -134,7 +134,11 @@ export function MiniCompanionView({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold" style={{ color: 'var(--accent-ink)' }}>
-                {unsentMeCount > 0 ? `Up Next · ${unsentMeCount} /me left` : 'All /me Sent ✓'}
+                {rawTotal === 0
+                  ? 'No /me commands yet'
+                  : unsentMeCount > 0
+                  ? `Up Next · ${unsentMeCount} /me left`
+                  : 'All /me Sent ✓'}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
                 {sentCount}/{rawTotal}
@@ -150,8 +154,9 @@ export function MiniCompanionView({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={rawTotal === 0}
                 onClick={onCopyNextMe}
-                className="flex-1 py-1.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 folio-cta"
+                className="flex-1 py-1.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 folio-cta disabled:opacity-45"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy Next Emote</span>
@@ -197,45 +202,51 @@ export function MiniCompanionView({
             <div className="text-[11px] font-semibold px-0.5" style={{ color: 'var(--ink-subtle)' }}>
               Lesson /me Queue
             </div>
-            {allMes.map((m, i) => {
-              const sent = !!copiedCommands[m.command];
-              const previewCmd = formatCmd(m.command);
-              return (
-                <button
-                  key={`${m.phase}-${i}`}
-                  type="button"
-                  onClick={() => onCopyCommand(m.command)}
-                  className="w-full text-left rounded-xl p-2.5 border transition-colors"
-                  style={{
-                    background: sent ? 'var(--me-copied-bg)' : 'var(--me-bg)',
-                    borderColor: sent ? 'var(--me-copied-border)' : 'var(--hairline)',
-                    opacity: sent ? 0.72 : 1,
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span
-                      className="text-[10.5px] font-semibold truncate"
-                      style={{ color: sent ? 'var(--me-copied-ink)' : 'var(--accent-ink)' }}
-                    >
-                      {m.phase} · {m.label}
-                    </span>
-                    {sent ? (
-                      <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--me-copied-ink)' }} />
-                    ) : (
-                      <Copy className="w-3 h-3 shrink-0" style={{ color: 'var(--ink-subtle)' }} />
-                    )}
-                  </div>
-                  <p className="font-mono-cmd text-[11px] leading-snug break-words" style={{ color: 'var(--me-ink)' }}>
-                    {previewCmd}
-                  </p>
-                  {showChatPreview && (
-                    <p className="text-[10px] italic mt-0.5 truncate" style={{ color: 'var(--ink-subtle)' }}>
-                      {formatPreview(m.command)}
+            {allMes.length === 0 ? (
+              <p className="text-xs italic py-4 text-center" style={{ color: 'var(--ink-subtle)' }}>
+                No /me commands added to this lesson yet.
+              </p>
+            ) : (
+              allMes.map((m, i) => {
+                const sent = !!copiedCommands[m.command];
+                const previewCmd = formatCmd(m.command);
+                return (
+                  <button
+                    key={`${m.phase}-${i}`}
+                    type="button"
+                    onClick={() => onCopyCommand(m.command)}
+                    className="w-full text-left rounded-xl p-2.5 border transition-colors"
+                    style={{
+                      background: sent ? 'var(--me-copied-bg)' : 'var(--me-bg)',
+                      borderColor: sent ? 'var(--me-copied-border)' : 'var(--hairline)',
+                      opacity: sent ? 0.72 : 1,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <span
+                        className="text-[10.5px] font-semibold truncate"
+                        style={{ color: sent ? 'var(--me-copied-ink)' : 'var(--accent-ink)' }}
+                      >
+                        {m.phase} · {m.label}
+                      </span>
+                      {sent ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--me-copied-ink)' }} />
+                      ) : (
+                        <Copy className="w-3 h-3 shrink-0" style={{ color: 'var(--ink-subtle)' }} />
+                      )}
+                    </div>
+                    <p className="font-mono-cmd text-[11px] leading-snug break-words" style={{ color: 'var(--me-ink)' }}>
+                      {previewCmd}
                     </p>
-                  )}
-                </button>
-              );
-            })}
+                    {showChatPreview && (
+                      <p className="text-[10px] italic mt-0.5 truncate" style={{ color: 'var(--ink-subtle)' }}>
+                        {formatPreview(m.command)}
+                      </p>
+                    )}
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 

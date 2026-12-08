@@ -32,7 +32,7 @@ export function LiveMeLaunchpad({
     { idx: 1, title: 'II · Core Lore', items: lesson.core.meCommands },
     { idx: 2, title: 'III · Practice', items: lesson.practice.meCommands },
     { idx: 3, title: 'IV · Closing', items: lesson.closing.meCommands },
-  ];
+  ].filter((g) => g.items.length > 0);
 
   return (
     <aside
@@ -55,16 +55,28 @@ export function LiveMeLaunchpad({
 
         <button
           type="button"
+          disabled={allMes.length === 0}
           onClick={onCopyNextMe}
-          className="w-full py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-2 folio-cta"
+          className="w-full py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-2 folio-cta disabled:opacity-45"
         >
           <Copy className="w-3.5 h-3.5" />
-          <span>{unsentCount > 0 ? `Copy Next Emote (${unsentCount} left)` : 'All Sent ✓ (Re-copy #1)'}</span>
+          <span>
+            {allMes.length === 0
+              ? 'No /me Commands Yet'
+              : unsentCount > 0
+              ? `Copy Next Emote (${unsentCount} left)`
+              : 'All Sent ✓ (Re-copy #1)'}
+          </span>
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {groups.map((g) => (
+        {groups.length === 0 ? (
+          <p className="text-xs italic text-center py-6 px-3" style={{ color: 'var(--ink-subtle)' }}>
+            No /me commands added to this lesson yet.
+          </p>
+        ) : (
+          groups.map((g) => (
           <div
             key={g.idx}
             className="rounded-xl p-2.5 border transition-colors"
@@ -117,7 +129,8 @@ export function LiveMeLaunchpad({
               })}
             </div>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </aside>
   );

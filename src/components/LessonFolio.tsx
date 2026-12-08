@@ -371,6 +371,62 @@ export function LessonFolio({
     );
   };
 
+  const renderEmptyPhaseNotice = (message: string) => (
+    <div
+      className="no-print rounded-xl border border-dashed px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+      style={{
+        borderColor: 'var(--hairline-strong)',
+        color: 'var(--ink-muted)',
+        background: 'var(--surface-subtle)',
+      }}
+    >
+      <span>{message}</span>
+      <button
+        type="button"
+        onClick={onEditLesson}
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border folio-hover"
+        style={{
+          background: 'var(--accent-soft)',
+          borderColor: 'var(--accent-border)',
+          color: 'var(--accent-ink)',
+        }}
+      >
+        <Pencil className="w-3 h-3" />
+        <span>Edit</span>
+      </button>
+    </div>
+  );
+
+  const hasOpeningHook = Boolean(lesson.opening.hook.trim());
+  const hasOpeningContext = Boolean(lesson.opening.context.trim());
+  const hasOpeningWarmup = Boolean(
+    lesson.opening.warmupPrompt.question.trim() || lesson.opening.warmupPrompt.answer.trim()
+  );
+  const hasOpeningAny =
+    lesson.opening.meCommands.length > 0 || hasOpeningHook || hasOpeningContext || hasOpeningWarmup;
+
+  const hasCorePitfall = Boolean(
+    lesson.core.pitfall.mistake.trim() || lesson.core.pitfall.correction.trim()
+  );
+  const hasCoreAny =
+    lesson.core.meCommands.length > 0 || lesson.core.points.length > 0 || hasCorePitfall;
+
+  const hasPracticeSetup = Boolean(lesson.practice.setup.trim());
+  const hasPracticeStretch = Boolean(lesson.practice.stretchChallenge.trim());
+  const hasPracticeAny =
+    lesson.practice.meCommands.length > 0 ||
+    hasPracticeSetup ||
+    lesson.practice.steps.length > 0 ||
+    hasPracticeStretch;
+
+  const hasClosingHomework = Boolean(lesson.closing.homework.trim() || editingFieldKey === 'close-hw');
+  const hasClosingTakeaway = Boolean(lesson.closing.takeaway.trim());
+  const hasClosingAny =
+    lesson.closing.meCommands.length > 0 ||
+    lesson.closing.reviewQA.length > 0 ||
+    hasClosingHomework ||
+    hasClosingTakeaway;
+
   return (
     <article
       key={lesson.id}
@@ -505,57 +561,59 @@ export function LessonFolio({
         )}
 
         {/* Calm Canon Lore Epigraph (Double-click to quick-edit) */}
-        <div
-          onDoubleClick={() => beginInlineEdit('canon', lesson.canon)}
-          title="Double-click to quick-edit canon reference"
-          className="mt-2.5 pl-3 border-l-2 cursor-text"
-          style={{ borderColor: 'var(--accent-border)' }}
-        >
-          {editingFieldKey === 'canon' ? (
-            <div className="flex items-center gap-2 pt-1" onKeyDown={(e) => e.stopPropagation()}>
-              <input
-                type="text"
-                autoFocus
-                value={editingDraft}
-                onChange={(e) => setEditingDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    saveInlineField('canon');
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setEditingFieldKey(null);
-                  }
-                }}
-                className="flex-1 text-sm rounded-lg px-2.5 py-1 border focus:outline-none"
-                style={{
-                  background: 'var(--input-bg)',
-                  borderColor: 'var(--accent-border)',
-                  color: 'var(--ink)',
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => saveInlineField('canon')}
-                className="px-2.5 py-1 rounded-lg text-xs folio-cta"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingFieldKey(null)}
-                className="apple-icon-btn w-7 h-7"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <p className="font-epigraph italic text-[17px] leading-snug" style={{ color: 'var(--ink-muted)' }}>
-              {lesson.canon}
-            </p>
-          )}
-        </div>
+        {(lesson.canon.trim() || editingFieldKey === 'canon') && (
+          <div
+            onDoubleClick={() => beginInlineEdit('canon', lesson.canon)}
+            title="Double-click to quick-edit canon reference"
+            className="mt-2.5 pl-3 border-l-2 cursor-text"
+            style={{ borderColor: 'var(--accent-border)' }}
+          >
+            {editingFieldKey === 'canon' ? (
+              <div className="flex items-center gap-2 pt-1" onKeyDown={(e) => e.stopPropagation()}>
+                <input
+                  type="text"
+                  autoFocus
+                  value={editingDraft}
+                  onChange={(e) => setEditingDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      saveInlineField('canon');
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setEditingFieldKey(null);
+                    }
+                  }}
+                  className="flex-1 text-sm rounded-lg px-2.5 py-1 border focus:outline-none"
+                  style={{
+                    background: 'var(--input-bg)',
+                    borderColor: 'var(--accent-border)',
+                    color: 'var(--ink)',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => saveInlineField('canon')}
+                  className="px-2.5 py-1 rounded-lg text-xs folio-cta"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingFieldKey(null)}
+                  className="apple-icon-btn w-7 h-7"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <p className="font-epigraph italic text-[17px] leading-snug" style={{ color: 'var(--ink-muted)' }}>
+                {lesson.canon}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Clear Single-Row Action Bar + Direct Prev / Next Navigation */}
         <div className="no-print flex flex-wrap items-center justify-between gap-2 mt-4">
@@ -795,9 +853,11 @@ export function LessonFolio({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-xs font-medium tabular-nums mr-1" style={{ color: 'var(--ink-muted)' }}>
-              {sentMeCount}/{allMes.length} sent
-            </span>
+            {allMes.length > 0 && (
+              <span className="text-xs font-medium tabular-nums mr-1" style={{ color: 'var(--ink-muted)' }}>
+                {sentMeCount}/{allMes.length} sent
+              </span>
+            )}
             <button
               type="button"
               disabled={!hasPrev}
@@ -835,277 +895,342 @@ export function LessonFolio({
       {/* 4 Illuminated Roman-Numeral Phases */}
       <div className="mt-6 space-y-6">
         <PhaseSection id="phase-0" isFirst roman="I" title="Opening & Hook">
-          <div className="space-y-2">
-            {lesson.opening.meCommands.map((cmd, idx) => (
-              <MeCommandCard
-                key={`open-me-${idx}`}
-                item={cmd}
-                isCopied={!!copiedCommands[cmd.command]}
-                professorName={professorName}
-                showChatPreview={showChatPreview}
-                chatFormat={chatFormat}
-                customChatPrefix={customChatPrefix}
-                activeStudentName={activeStudentName}
-                onCopy={onCopyCommand}
-                onInlineSave={(nextCmd) => updateMeCommand('opening', idx, nextCmd)}
-              />
-            ))}
-          </div>
+          {!hasOpeningAny ? (
+            renderEmptyPhaseNotice('No opening notes yet — still in progress.')
+          ) : (
+            <>
+              {lesson.opening.meCommands.length > 0 && (
+                <div className="space-y-2">
+                  {lesson.opening.meCommands.map((cmd, idx) => (
+                    <MeCommandCard
+                      key={`open-me-${idx}`}
+                      item={cmd}
+                      isCopied={!!copiedCommands[cmd.command]}
+                      professorName={professorName}
+                      showChatPreview={showChatPreview}
+                      chatFormat={chatFormat}
+                      customChatPrefix={customChatPrefix}
+                      activeStudentName={activeStudentName}
+                      onCopy={onCopyCommand}
+                      onInlineSave={(nextCmd) => updateMeCommand('opening', idx, nextCmd)}
+                    />
+                  ))}
+                </div>
+              )}
 
-          <div className="space-y-0.5 pt-1">
-            {renderTickRow(
-              'open-hook',
-              'Opening Hook',
-              <p className="illuminated-drop-cap">{lesson.opening.hook}</p>,
-              {
-                copyableText: lesson.opening.hook,
-                inlineEditText: lesson.opening.hook,
-              }
-            )}
-            {renderTickRow('open-context', 'Class Framing', lesson.opening.context, {
-              inlineEditText: lesson.opening.context,
-            })}
-            {renderTickRow(
-              'open-warmup',
-              'Warm-Up Q&A',
-              <span>
-                <span className="font-semibold">{lesson.opening.warmupPrompt.question}</span>
-                <span className="block mt-1 text-[14.5px] italic" style={{ color: 'var(--ink-muted)' }}>
-                  Expected Answer: {lesson.opening.warmupPrompt.answer}
-                </span>
-              </span>,
-              { copyableText: lesson.opening.warmupPrompt.question }
-            )}
-          </div>
+              {(hasOpeningHook || hasOpeningContext || hasOpeningWarmup) && (
+                <div className="space-y-0.5 pt-1">
+                  {hasOpeningHook &&
+                    renderTickRow(
+                      'open-hook',
+                      'Opening Hook',
+                      <p className="illuminated-drop-cap">{lesson.opening.hook}</p>,
+                      {
+                        copyableText: lesson.opening.hook,
+                        inlineEditText: lesson.opening.hook,
+                      }
+                    )}
+                  {hasOpeningContext &&
+                    renderTickRow('open-context', 'Class Framing', lesson.opening.context, {
+                      inlineEditText: lesson.opening.context,
+                    })}
+                  {hasOpeningWarmup &&
+                    renderTickRow(
+                      'open-warmup',
+                      'Warm-Up Q&A',
+                      <span>
+                        {lesson.opening.warmupPrompt.question.trim() && (
+                          <span className="font-semibold">{lesson.opening.warmupPrompt.question}</span>
+                        )}
+                        {lesson.opening.warmupPrompt.answer.trim() && (
+                          <span className="block mt-1 text-[14.5px] italic" style={{ color: 'var(--ink-muted)' }}>
+                            Expected Answer: {lesson.opening.warmupPrompt.answer}
+                          </span>
+                        )}
+                      </span>,
+                      lesson.opening.warmupPrompt.question.trim()
+                        ? { copyableText: lesson.opening.warmupPrompt.question }
+                        : undefined
+                    )}
+                </div>
+              )}
+            </>
+          )}
         </PhaseSection>
 
         <PhaseDivider />
 
         <PhaseSection id="phase-1" roman="II" title="Core Lore & Mechanics">
-          <div className="space-y-2">
-            {lesson.core.meCommands.map((cmd, idx) => (
-              <MeCommandCard
-                key={`core-me-${idx}`}
-                item={cmd}
-                isCopied={!!copiedCommands[cmd.command]}
-                professorName={professorName}
-                showChatPreview={showChatPreview}
-                chatFormat={chatFormat}
-                customChatPrefix={customChatPrefix}
-                activeStudentName={activeStudentName}
-                onCopy={onCopyCommand}
-                onInlineSave={(nextCmd) => updateMeCommand('core', idx, nextCmd)}
-              />
-            ))}
-          </div>
-
-          <div className="space-y-0.5 pt-1">
-            {lesson.core.points.map((pt, idx) =>
-              renderTickRow(`core-pt-${idx}`, pt.heading, <span>{pt.detail}</span>, {
-                inlineEditText: pt.detail,
-              })
-            )}
-          </div>
-
-          <WandMotionCard lesson={lesson} />
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onToggleBeat('core-pitfall')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onToggleBeat('core-pitfall');
-              }
-            }}
-            className={`cursor-pointer rounded-xl p-4 border transition-all ${
-              checkedBeats['core-pitfall'] ? 'opacity-45 line-through' : ''
-            }`}
-            style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)' }}
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--danger-ink)' }} />
-              <div className="folio-prose-body leading-relaxed" style={{ color: 'var(--ink)' }}>
-                <div
-                  className="font-ui text-[11px] font-semibold uppercase tracking-wider mb-1"
-                  style={{ color: 'var(--danger-ink)' }}
-                >
-                  Common Pitfall
+          {!hasCoreAny ? (
+            renderEmptyPhaseNotice('No core lore points yet — still in progress.')
+          ) : (
+            <>
+              {lesson.core.meCommands.length > 0 && (
+                <div className="space-y-2">
+                  {lesson.core.meCommands.map((cmd, idx) => (
+                    <MeCommandCard
+                      key={`core-me-${idx}`}
+                      item={cmd}
+                      isCopied={!!copiedCommands[cmd.command]}
+                      professorName={professorName}
+                      showChatPreview={showChatPreview}
+                      chatFormat={chatFormat}
+                      customChatPrefix={customChatPrefix}
+                      activeStudentName={activeStudentName}
+                      onCopy={onCopyCommand}
+                      onInlineSave={(nextCmd) => updateMeCommand('core', idx, nextCmd)}
+                    />
+                  ))}
                 </div>
-                <p>
-                  <strong className="font-semibold">Mistake:</strong> {lesson.core.pitfall.mistake}
-                </p>
-                <p className="mt-1">
-                  <strong className="font-semibold">Fix:</strong> {lesson.core.pitfall.correction}
-                </p>
-              </div>
-            </div>
-          </div>
+              )}
+
+              {lesson.core.points.length > 0 && (
+                <div className="space-y-0.5 pt-1">
+                  {lesson.core.points.map((pt, idx) =>
+                    renderTickRow(
+                      `core-pt-${idx}`,
+                      pt.heading.trim() || `Point ${idx + 1}`,
+                      <span>{pt.detail}</span>,
+                      {
+                        inlineEditText: pt.detail,
+                      }
+                    )
+                  )}
+                </div>
+              )}
+
+              <WandMotionCard lesson={lesson} />
+
+              {hasCorePitfall && (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onToggleBeat('core-pitfall')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onToggleBeat('core-pitfall');
+                    }
+                  }}
+                  className={`cursor-pointer rounded-xl p-4 border transition-all ${
+                    checkedBeats['core-pitfall'] ? 'opacity-45 line-through' : ''
+                  }`}
+                  style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-border)' }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--danger-ink)' }} />
+                    <div className="folio-prose-body leading-relaxed" style={{ color: 'var(--ink)' }}>
+                      <div
+                        className="font-ui text-[11px] font-semibold uppercase tracking-wider mb-1"
+                        style={{ color: 'var(--danger-ink)' }}
+                      >
+                        Common Pitfall
+                      </div>
+                      {lesson.core.pitfall.mistake.trim() && (
+                        <p>
+                          <strong className="font-semibold">Mistake:</strong> {lesson.core.pitfall.mistake}
+                        </p>
+                      )}
+                      {lesson.core.pitfall.correction.trim() && (
+                        <p className={lesson.core.pitfall.mistake.trim() ? 'mt-1' : ''}>
+                          <strong className="font-semibold">Fix:</strong> {lesson.core.pitfall.correction}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </PhaseSection>
 
         <PhaseDivider />
 
-        <PhaseSection id="phase-2" roman="III" title={lesson.practice.activityTitle}>
-          <div className="space-y-2">
-            {lesson.practice.meCommands.map((cmd, idx) => (
-              <MeCommandCard
-                key={`prac-me-${idx}`}
-                item={cmd}
-                isCopied={!!copiedCommands[cmd.command]}
-                professorName={professorName}
-                showChatPreview={showChatPreview}
-                chatFormat={chatFormat}
-                customChatPrefix={customChatPrefix}
-                activeStudentName={activeStudentName}
-                onCopy={onCopyCommand}
-                onInlineSave={(nextCmd) => updateMeCommand('practice', idx, nextCmd)}
-              />
-            ))}
-          </div>
+        <PhaseSection id="phase-2" roman="III" title={lesson.practice.activityTitle.trim() || 'Practical Activity'}>
+          {!hasPracticeAny ? (
+            renderEmptyPhaseNotice('No practical drill added yet — still in progress.')
+          ) : (
+            <>
+              {lesson.practice.meCommands.length > 0 && (
+                <div className="space-y-2">
+                  {lesson.practice.meCommands.map((cmd, idx) => (
+                    <MeCommandCard
+                      key={`prac-me-${idx}`}
+                      item={cmd}
+                      isCopied={!!copiedCommands[cmd.command]}
+                      professorName={professorName}
+                      showChatPreview={showChatPreview}
+                      chatFormat={chatFormat}
+                      customChatPrefix={customChatPrefix}
+                      activeStudentName={activeStudentName}
+                      onCopy={onCopyCommand}
+                      onInlineSave={(nextCmd) => updateMeCommand('practice', idx, nextCmd)}
+                    />
+                  ))}
+                </div>
+              )}
 
-          <div className="space-y-0.5 pt-1">
-            {renderTickRow('prac-setup', 'Setup', lesson.practice.setup, {
-              copyableText: lesson.practice.setup,
-              inlineEditText: lesson.practice.setup,
-            })}
-            {lesson.practice.steps.map((step, idx) =>
-              renderTickRow(`prac-step-${idx}`, `Step ${idx + 1}`, step, {
-                inlineEditText: step,
-              })
-            )}
-            {renderTickRow('prac-stretch', 'Stretch', lesson.practice.stretchChallenge)}
-          </div>
+              {(hasPracticeSetup || lesson.practice.steps.length > 0 || hasPracticeStretch) && (
+                <div className="space-y-0.5 pt-1">
+                  {hasPracticeSetup &&
+                    renderTickRow('prac-setup', 'Setup', lesson.practice.setup, {
+                      copyableText: lesson.practice.setup,
+                      inlineEditText: lesson.practice.setup,
+                    })}
+                  {lesson.practice.steps.map((step, idx) =>
+                    renderTickRow(`prac-step-${idx}`, `Step ${idx + 1}`, step, {
+                      inlineEditText: step,
+                    })
+                  )}
+                  {hasPracticeStretch &&
+                    renderTickRow('prac-stretch', 'Stretch', lesson.practice.stretchChallenge)}
+                </div>
+              )}
+            </>
+          )}
         </PhaseSection>
 
         <PhaseDivider />
 
         <PhaseSection id="phase-3" roman="IV" title="Review & Dismissal">
-          <div className="space-y-2">
-            {lesson.closing.meCommands.map((cmd, idx) => (
-              <MeCommandCard
-                key={`close-me-${idx}`}
-                item={cmd}
-                isCopied={!!copiedCommands[cmd.command]}
-                professorName={professorName}
-                showChatPreview={showChatPreview}
-                chatFormat={chatFormat}
-                customChatPrefix={customChatPrefix}
-                activeStudentName={activeStudentName}
-                onCopy={onCopyCommand}
-                onInlineSave={(nextCmd) => updateMeCommand('closing', idx, nextCmd)}
-              />
-            ))}
-          </div>
-
-          <div className="space-y-2 pt-1">
-            {lesson.closing.reviewQA.map((qa, idx) => (
-              <div
-                key={`qa-${idx}`}
-                role="button"
-                tabIndex={0}
-                onClick={() => onToggleBeat(`close-qa-${idx}`)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onToggleBeat(`close-qa-${idx}`);
-                  }
-                }}
-                className={`group cursor-pointer rounded-xl py-3 px-4 border transition-all flex items-start gap-3 folio-hover ${
-                  checkedBeats[`close-qa-${idx}`] ? 'opacity-50 line-through' : ''
-                }`}
-                style={{ background: 'var(--qa-bg)', borderColor: 'var(--qa-border)' }}
-              >
-                <div className="folio-prose-body flex-1 min-w-0 leading-relaxed" style={{ color: 'var(--ink)' }}>
-                  <span
-                    className="block font-ui text-[10.5px] font-semibold uppercase tracking-wider mb-0.5"
-                    style={{ color: 'var(--accent-ink)' }}
-                  >
-                    Review Question {idx + 1}
-                  </span>
-                  <p className="font-semibold">
-                    {qa.question}
-                  </p>
-                  <p className="mt-1 text-[15px] italic" style={{ color: 'var(--ink-muted)' }}>
-                    Expected Answer: {qa.answer}
-                  </p>
-                </div>
-                {renderCopySnippetBtn(qa.question, `Q${idx + 1}`)}
-              </div>
-            ))}
-
-            {/* Highlighted Assigned Homework Card */}
-            <div
-              className="group rounded-xl p-4 border transition-colors"
-              style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                beginInlineEdit('close-hw', lesson.closing.homework);
-              }}
-              title="Double-click to quick-edit Assigned Homework"
-            >
-              {editingFieldKey === 'close-hw' ? (
-                <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="space-y-2">
-                  <textarea
-                    rows={2}
-                    autoFocus
-                    value={editingDraft}
-                    onChange={(e) => setEditingDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      e.stopPropagation();
-                      if (e.key === 'Escape') {
-                        e.preventDefault();
-                        setEditingFieldKey(null);
-                      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                        e.preventDefault();
-                        saveInlineField('close-hw');
-                      }
-                    }}
-                    className="w-full rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none"
-                    style={{
-                      background: 'var(--input-bg)',
-                      borderColor: 'var(--hairline-strong)',
-                      color: 'var(--ink)',
-                    }}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingFieldKey(null)}
-                      className="px-2.5 py-1 rounded-lg text-xs folio-hover"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveInlineField('close-hw')}
-                      className="px-3 py-1 rounded-lg text-xs folio-cta"
-                    >
-                      Save
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start justify-between gap-3">
-                  <div className="folio-prose-body flex-1 min-w-0 leading-relaxed" style={{ color: 'var(--ink)' }}>
-                    <span
-                      className="block font-ui text-[11px] font-semibold uppercase tracking-wider mb-1"
-                      style={{ color: 'var(--accent-ink)' }}
-                    >
-                      Assigned Homework
-                    </span>
-                    <p>{lesson.closing.homework}</p>
-                  </div>
-                  {renderCopySnippetBtn(lesson.closing.homework, 'Homework')}
+          {!hasClosingAny ? (
+            renderEmptyPhaseNotice('No closing review or homework added yet — still in progress.')
+          ) : (
+            <>
+              {lesson.closing.meCommands.length > 0 && (
+                <div className="space-y-2">
+                  {lesson.closing.meCommands.map((cmd, idx) => (
+                    <MeCommandCard
+                      key={`close-me-${idx}`}
+                      item={cmd}
+                      isCopied={!!copiedCommands[cmd.command]}
+                      professorName={professorName}
+                      showChatPreview={showChatPreview}
+                      chatFormat={chatFormat}
+                      customChatPrefix={customChatPrefix}
+                      activeStudentName={activeStudentName}
+                      onCopy={onCopyCommand}
+                      onInlineSave={(nextCmd) => updateMeCommand('closing', idx, nextCmd)}
+                    />
+                  ))}
                 </div>
               )}
-            </div>
 
-            {renderTickRow('close-takeaway', 'Takeaway', lesson.closing.takeaway, {
-              inlineEditText: lesson.closing.takeaway,
-            })}
-          </div>
+              {(lesson.closing.reviewQA.length > 0 || hasClosingHomework || hasClosingTakeaway) && (
+                <div className="space-y-2 pt-1">
+                  {lesson.closing.reviewQA.map((qa, idx) => (
+                    <div
+                      key={`qa-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onToggleBeat(`close-qa-${idx}`)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onToggleBeat(`close-qa-${idx}`);
+                        }
+                      }}
+                      className={`group cursor-pointer rounded-xl py-3 px-4 border transition-all flex items-start gap-3 folio-hover ${
+                        checkedBeats[`close-qa-${idx}`] ? 'opacity-50 line-through' : ''
+                      }`}
+                      style={{ background: 'var(--qa-bg)', borderColor: 'var(--qa-border)' }}
+                    >
+                      <div className="folio-prose-body flex-1 min-w-0 leading-relaxed" style={{ color: 'var(--ink)' }}>
+                        <span
+                          className="block font-ui text-[10.5px] font-semibold uppercase tracking-wider mb-0.5"
+                          style={{ color: 'var(--accent-ink)' }}
+                        >
+                          Review Question {idx + 1}
+                        </span>
+                        {qa.question.trim() && <p className="font-semibold">{qa.question}</p>}
+                        {qa.answer.trim() && (
+                          <p className="mt-1 text-[15px] italic" style={{ color: 'var(--ink-muted)' }}>
+                            Expected Answer: {qa.answer}
+                          </p>
+                        )}
+                      </div>
+                      {qa.question.trim() && renderCopySnippetBtn(qa.question, `Q${idx + 1}`)}
+                    </div>
+                  ))}
+
+                  {/* Highlighted Assigned Homework Card */}
+                  {hasClosingHomework && (
+                    <div
+                      className="group rounded-xl p-4 border transition-colors"
+                      style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent-border)' }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        beginInlineEdit('close-hw', lesson.closing.homework);
+                      }}
+                      title="Double-click to quick-edit Assigned Homework"
+                    >
+                      {editingFieldKey === 'close-hw' ? (
+                        <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="space-y-2">
+                          <textarea
+                            rows={2}
+                            autoFocus
+                            value={editingDraft}
+                            onChange={(e) => setEditingDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingFieldKey(null);
+                              } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                                e.preventDefault();
+                                saveInlineField('close-hw');
+                              }
+                            }}
+                            className="w-full rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none"
+                            style={{
+                              background: 'var(--input-bg)',
+                              borderColor: 'var(--hairline-strong)',
+                              color: 'var(--ink)',
+                            }}
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingFieldKey(null)}
+                              className="px-2.5 py-1 rounded-lg text-xs folio-hover"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => saveInlineField('close-hw')}
+                              className="px-3 py-1 rounded-lg text-xs folio-cta"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="folio-prose-body flex-1 min-w-0 leading-relaxed" style={{ color: 'var(--ink)' }}>
+                            <span
+                              className="block font-ui text-[11px] font-semibold uppercase tracking-wider mb-1"
+                              style={{ color: 'var(--accent-ink)' }}
+                            >
+                              Assigned Homework
+                            </span>
+                            <p>{lesson.closing.homework}</p>
+                          </div>
+                          {renderCopySnippetBtn(lesson.closing.homework, 'Homework')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {hasClosingTakeaway &&
+                    renderTickRow('close-takeaway', 'Takeaway', lesson.closing.takeaway, {
+                      inlineEditText: lesson.closing.takeaway,
+                    })}
+                </div>
+              )}
+            </>
+          )}
         </PhaseSection>
       </div>
 

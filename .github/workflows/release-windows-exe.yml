@@ -1,0 +1,92 @@
+name: Build & Release Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release-windows-exe:
+    name: Build & Publish Windows Portable EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate curriculum dataset
+        run: npm run validate
+
+      - name: Build portable Windows executable
+        run: npm run build:exe
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Verify build output & generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exePath = 'release/Hogwarts Professors Folio.exe'
+          if (-not (Test-Path $exePath)) {
+            throw "Expected portable executable not found at $exePath"
+          }
+
+          $pkg = Get-Content -Raw 'package.json' | ConvertFrom-Json
+          $version = $pkg.version
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $tag = "v$version-build.$($env:GITHUB_RUN_NUMBER)"
+          $name = "Hogwarts Professor's Folio v$version (Build $($env:GITHUB_RUN_NUMBER))"
+
+          $exeHash = (Get-FileHash -Algorithm SHA256 $exePath).Hash.ToLowerInvariant()
+          $readmeHash = (Get-FileHash -Algorithm SHA256 'release/READ ME FIRST.txt').Hash.ToLowerInvariant()
+          @(
+            "$exeHash  Hogwarts Professors Folio.exe"
+            "$readmeHash  READ ME FIRST.txt"
+          ) | Set-Content -Encoding utf8NoBOM 'release/SHA256SUMS.txt'
+
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SHORT_SHA=$shortSha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_NAME }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release/Hogwarts Professors Folio.exe
+            release/READ ME FIRST.txt
+            release/SHA256SUMS.txt
+          body: |
+            Automated Windows x64 portable build from commit `${{ env.SHORT_SHA }}`.
+
+            ### Quick Start for Professors (Windows)
+            1. Download **`Hogwarts Professors Folio.exe`** (and optionally **`READ ME FIRST.txt`**).
+            2. Move the `.exe` into its own dedicated writable folder (for example `Documents\Hogwarts Folio\`) before opening it.
+            3. If Windows Defender SmartScreen shows *"Windows protected your PC"* on an unsigned portable app, click **More info → Run anyway** (first launch only).
+            4. Your edits, taught wax seals, custom lessons, roster, favourites, notes, and settings save automatically beside the `.exe` in `folio-data.json` with an automatic `folio-data.backup.json`.
+
+            ### Integrity Verification
+            Verify your download against **`SHA256SUMS.txt`** in PowerShell:
+            ```powershell
+            Get-FileHash ".\Hogwarts Professors Folio.exe" -Algorithm SHA256
+            ```

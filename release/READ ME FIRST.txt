@@ -1,0 +1,45 @@
+HOGWARTS PROFESSOR'S FOLIO — QUICK START FOR FACULTY
+=====================================================
+
+1. PUT THIS APP IN ITS OWN FOLDER FIRST
+   Move "Hogwarts Professors Folio.exe" into a dedicated writable folder
+   (for example: Documents\Hogwarts Folio\) before launching it.
+   Your lessons, edits, seals, favourites, notes, and settings save automatically
+   to "folio-data.json" right beside the .exe — along with an automatic safety
+   copy in "folio-data.backup.json".
+
+2. FIRST TIME OPENING ON WINDOWS (SMARTSCREEN)
+   Because this standalone app is not signed with a commercial publisher
+   certificate, Windows Defender SmartScreen may show "Windows protected your PC".
+   Click "More info" -> "Run anyway". You only need to do this once.
+
+3. FACULTY APPOINTMENT LETTER (SETUP & EDIT ANYTIME)
+   On first open you'll be greeted with your Faculty Appointment Letter to set:
+   - Your Professor Name (previewed beneath RP emotes)
+   - Your Primary Department
+   - Your House Palette & Reading Surface (Dark Desk or Warm Parchment)
+   - Your Server RP Emote Format (/me, *italics*, /e, /do, Plain, or Custom)
+   You can reopen and edit this letter anytime by clicking your Professor name
+   badge in the top header or via Tools -> Settings -> Profile & Chat.
+
+4. SHARING LESSONS WITH OTHER PROFESSORS
+   - Click "Share" on any lesson (or open Tools -> Share Packs) to export 1
+     lesson, custom lessons, an entire subject, or all 360+ lessons as a
+     portable ".folio-pack.json" file (or a compact Share Code).
+   - To import lessons sent by another professor, simply drag and drop their
+     ".folio-pack.json" file directly onto the Folio window! Importing packs merges
+     cleanly without overwriting your personal progress or theme.
+
+5. CLASSROOM ESSENTIALS AT A GLANCE
+   - Click "Share" on any lesson -> "Blackboard Study Handout (.png)" creates a
+     crisp Hogwarts-crested chalkboard card with homework ready for Discord.
+   - Click "Roll 1–100" (or press "R") to open the non-blocking Companion Side
+     Panel beside your lesson with 1-100 Spell Roll, RP Twist, Roster, & Queue.
+   - Press "?" anytime for Keyboard Shortcuts inside Settings.
+   - Press "P" for Teleprompter mode, "F" for Split Focus, or "H" for an
+     always-on-top Mini Companion HUD (also switchable at the top of Tools).
+   - Double-click any lesson title, lore point, activity step, homework, or
+     emote card to edit it right on the page.
+
+If you ever move computers, simply copy "Hogwarts Professors Folio.exe"
+together with "folio-data.json" (and "folio-data.backup.json").

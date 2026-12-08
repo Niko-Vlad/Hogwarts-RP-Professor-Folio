@@ -1,0 +1,65 @@
+{
+  "name": "hogwarts-professors-lesson-folio",
+  "description": "Offline Harry Potter RP lesson planner, teleprompter, and emote companion for Hogwarts professors.",
+  "author": "Hogwarts RP Faculty Edition",
+  "license": "MIT",
+  "private": true,
+  "version": "2.0.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "validate": "node scripts/validate-curriculum.mjs",
+    "desktop:dev": "npm run build && electron .",
+    "build:exe": "npm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.1.4",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.2"
+  },
+  "build": {
+    "appId": "com.hogwartsrp.professorsfolio",
+    "productName": "Hogwarts Professors Folio",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Hogwarts Professors Folio.exe"
+    }
+  }
+}

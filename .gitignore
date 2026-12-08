@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+
+# Packaged executables & electron-builder artifacts (built by GitHub Actions on push to main)
+release/*
+!release/READ ME FIRST.txt
+
+# Local professor persistence & user exports (never commit personal data)
+folio-data.json
+folio-data.backup.json
+folio-data.*.tmp
+*.folio-pack.json
+hogwarts-folio-backup-*.json
+
+# Logs, caches & TypeScript build info
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vite/
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editor / IDE settings
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

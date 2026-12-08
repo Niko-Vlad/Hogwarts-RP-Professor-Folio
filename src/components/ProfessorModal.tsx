@@ -5,9 +5,11 @@ import {
   HardDrive,
   Keyboard,
   Package,
+  RotateCcw,
   ScrollText,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Upload,
   UserCheck,
   X,
@@ -32,6 +34,8 @@ interface ProfessorModalProps {
   dataPath?: string;
   customCount: number;
   editedCount: number;
+  hiddenBuiltinCount: number;
+  totalBuiltinCount: number;
   favoriteCount: number;
   taughtCount: number;
   onChangeProfessorName: (name: string) => void;
@@ -44,6 +48,8 @@ interface ProfessorModalProps {
   onOpenLessonExchange: () => void;
   onExportBackup: () => void;
   onImportBackupFile: (file: File) => void;
+  onDeleteAllDefaultLessons: () => void;
+  onRestoreAllDefaultLessons: () => void;
   onClose: () => void;
 }
 
@@ -77,6 +83,8 @@ export function ProfessorModal({
   dataPath,
   customCount,
   editedCount,
+  hiddenBuiltinCount,
+  totalBuiltinCount,
   favoriteCount,
   taughtCount,
   onChangeProfessorName,
@@ -89,6 +97,8 @@ export function ProfessorModal({
   onOpenLessonExchange,
   onExportBackup,
   onImportBackupFile,
+  onDeleteAllDefaultLessons,
+  onRestoreAllDefaultLessons,
   onClose,
 }: ProfessorModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -584,6 +594,54 @@ export function ProfessorModal({
                 >
                   Open Pack Exchange
                 </button>
+              </section>
+
+              <section
+                className="rounded-2xl p-4 border flex flex-wrap items-center justify-between gap-3"
+                style={{ background: 'var(--surface-subtle)', borderColor: 'var(--hairline-strong)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--ink)' }}>
+                    <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--danger-ink)' }} />
+                    <span>Default Curriculum Library</span>
+                  </h3>
+                  <p className="text-xs mt-0.5 tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                    {totalBuiltinCount - hiddenBuiltinCount} of {totalBuiltinCount} built-in default lessons visible
+                    {hiddenBuiltinCount > 0 ? ` (${hiddenBuiltinCount} removed)` : ''}. Custom lessons are never affected.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {hiddenBuiltinCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onRestoreAllDefaultLessons}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border folio-hover"
+                      style={{
+                        background: 'var(--me-bg)',
+                        borderColor: 'var(--hairline-strong)',
+                        color: 'var(--accent-ink)',
+                      }}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Restore All Defaults</span>
+                    </button>
+                  )}
+                  {hiddenBuiltinCount < totalBuiltinCount && (
+                    <button
+                      type="button"
+                      onClick={onDeleteAllDefaultLessons}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border folio-hover"
+                      style={{
+                        background: 'var(--danger-bg)',
+                        borderColor: 'var(--danger-border)',
+                        color: 'var(--danger-ink)',
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete All Default Lessons</span>
+                    </button>
+                  )}
+                </div>
               </section>
             </div>
           )}

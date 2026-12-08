@@ -114,6 +114,9 @@ export function parseBackupJson(
       }
       result.lessonOverrides = cleanOverrides;
     }
+    if (Array.isArray(obj.hiddenBuiltinIds)) {
+      result.hiddenBuiltinIds = obj.hiddenBuiltinIds.filter((x): x is string => typeof x === 'string');
+    }
     if (Array.isArray(obj.quickMacros)) {
       result.quickMacros = obj.quickMacros.filter(
         (m): m is QuickMacro =>

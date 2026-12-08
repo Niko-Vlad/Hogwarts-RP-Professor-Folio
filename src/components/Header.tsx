@@ -70,7 +70,7 @@ export function Header({
     >
       <div className="h-full px-3 sm:px-4 flex items-center justify-between gap-2.5 sm:gap-4">
         {/* Left: Sidebar Toggle, Crest, Brand & Professor Profile Chip */}
-        <div className="electron-no-drag flex items-center gap-2 min-w-0 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           {!liveMode && (
             <button
               type="button"
@@ -115,8 +115,8 @@ export function Header({
           </button>
         </div>
 
-        {/* Center: Unmistakable Search Pill */}
-        <div className="electron-no-drag flex-1 flex justify-center min-w-0">
+        {/* Center: Unmistakable Search Pill (empty space around pill stays draggable) */}
+        <div className="flex-1 flex justify-center min-w-0">
           <button
             type="button"
             onClick={onOpenCommandPalette}
@@ -147,7 +147,7 @@ export function Header({
         </div>
 
         {/* Right: 3 Clear, Labeled Controls */}
-        <div className="electron-no-drag flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {liveMode && (
             <button
               type="button"

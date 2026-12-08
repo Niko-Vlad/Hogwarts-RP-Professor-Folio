@@ -180,6 +180,7 @@ export interface FolioBackupPayload {
   marginNotes: Record<string, string>;
   customLessons: CustomLessonRecord[];
   lessonOverrides?: Record<string, LessonOverrideRecord>;
+  hiddenBuiltinIds?: string[];
   quickMacros?: QuickMacro[];
   classLogbook?: ClassLogEntry[];
   readingFontSize?: ReadingFontSize;

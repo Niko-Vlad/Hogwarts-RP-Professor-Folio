@@ -357,9 +357,17 @@ body[data-reading-width="wide"] { --folio-max-width: 940px; }
 /* Native Frameless Electron Window Drag Helpers */
 .electron-drag {
   -webkit-app-region: drag;
+  app-region: drag;
 }
-.electron-no-drag {
+.electron-no-drag,
+.electron-drag button,
+.electron-drag a,
+.electron-drag input,
+.electron-drag select,
+.electron-drag textarea,
+.electron-drag [role='button'] {
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 body[data-electron="true"] .electron-titlebar-pad {
   padding-right: 146px;

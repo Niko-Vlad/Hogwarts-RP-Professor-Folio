@@ -61,6 +61,7 @@ interface LessonFolioProps {
   onEditLesson: () => void;
   onInlineUpdateLesson: (nextPlan: LessonPlan) => void;
   onRevertBuiltinLesson: () => void;
+  onHideBuiltinLesson: () => void;
   onDeleteCustomLesson: () => void;
   leviosaActive?: boolean;
   riddikulusPulseId?: number;
@@ -98,6 +99,7 @@ export function LessonFolio({
   onEditLesson,
   onInlineUpdateLesson,
   onRevertBuiltinLesson,
+  onHideBuiltinLesson,
   onDeleteCustomLesson,
   leviosaActive = false,
   riddikulusPulseId = 0,
@@ -738,20 +740,35 @@ export function LessonFolio({
                       </button>
                     )}
 
-                    {!lesson.isCustom && lesson.isEdited && (
-                      <div className="pt-1 mt-1 border-t" style={{ borderColor: 'var(--hairline)' }}>
+                    {!lesson.isCustom && (
+                      <div className="pt-1 mt-1 border-t space-y-0.5" style={{ borderColor: 'var(--hairline)' }}>
+                        {lesson.isEdited && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setMoreOpen(false);
+                              onRevertBuiltinLesson();
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 folio-hover"
+                            style={{ color: 'var(--info-ink)' }}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Revert to Default</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           role="menuitem"
                           onClick={() => {
                             setMoreOpen(false);
-                            onRevertBuiltinLesson();
+                            onHideBuiltinLesson();
                           }}
                           className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 folio-hover"
-                          style={{ color: 'var(--info-ink)' }}
+                          style={{ color: 'var(--danger-ink)' }}
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Revert to Default</span>
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Default Lesson</span>
                         </button>
                       </div>
                     )}

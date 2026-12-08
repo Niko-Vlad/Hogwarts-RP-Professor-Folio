@@ -154,6 +154,11 @@ export default function App() {
     'clr_hogwarts_overrides_v1',
     {}
   );
+  const [hiddenBuiltinIds, setHiddenBuiltinIds] = useLocalStorage<string[]>(
+    'clr_hogwarts_hidden_builtins_v1',
+    []
+  );
+  const hiddenBuiltinSet = useMemo(() => new Set(hiddenBuiltinIds), [hiddenBuiltinIds]);
   const [marginNotes, setMarginNotes] = useLocalStorage<Record<string, string>>('clr_hogwarts_notes_v1', {});
   const [quickMacros, setQuickMacros] = useLocalStorage<QuickMacro[]>(
     'clr_hogwarts_macros_v1',
@@ -383,6 +388,7 @@ export default function App() {
           if (d.marginNotes && typeof d.marginNotes === 'object') setMarginNotes(d.marginNotes);
           if (Array.isArray(d.customLessons)) setCustomLessons(d.customLessons);
           if (d.lessonOverrides && typeof d.lessonOverrides === 'object') setLessonOverrides(d.lessonOverrides);
+          if (Array.isArray(d.hiddenBuiltinIds)) setHiddenBuiltinIds(d.hiddenBuiltinIds);
           if (Array.isArray(d.quickMacros) && d.quickMacros.length > 0) setQuickMacros(d.quickMacros);
           if (Array.isArray(d.classLogbook)) setClassLogbook(d.classLogbook);
           if (d.readingFontSize) setReadingFontSize(d.readingFontSize);
@@ -469,6 +475,7 @@ export default function App() {
       marginNotes,
       customLessons,
       lessonOverrides,
+      hiddenBuiltinIds,
       quickMacros,
       classLogbook,
       readingFontSize,
@@ -502,6 +509,7 @@ export default function App() {
       marginNotes,
       customLessons,
       lessonOverrides,
+      hiddenBuiltinIds,
       quickMacros,
       classLogbook,
       readingFontSize,
@@ -561,46 +569,57 @@ export default function App() {
 
   const mergedLessons = useMemo<FlattenedLesson[]>(() => {
     const subjectMap = new Map(CURRICULUM.map((s) => [s.id, s.name]));
-    const bandCountMap = new Map<string, number>();
-    for (const s of CURRICULUM) {
-      for (const yk of ['y12', 'y34', 'y57'] as YearBandKey[]) {
-        bandCountMap.set(`${s.id}:${yk}`, s.years[yk].length);
-      }
-    }
-    const builtinWithOverrides: FlattenedLesson[] = ALL_LESSONS.map((l) => {
+    const visibleBuiltins = ALL_LESSONS.filter((l) => !hiddenBuiltinSet.has(l.id));
+    const totalCountsByBand = new Map<string, number>();
+
+    const tempBuiltins: FlattenedLesson[] = visibleBuiltins.map((l) => {
       const ov = lessonOverrides[l.id];
-      if (!ov) return l;
-      return {
-        ...l,
-        ...ov,
-        subjectName: subjectMap.get(ov.subjectId) ?? ov.subjectId,
-        yearLabel: YEAR_LABELS[ov.yearKey],
-        bandTotal: bandCountMap.get(`${ov.subjectId}:${ov.yearKey}`) ?? l.bandTotal,
-        isEdited: true,
-      };
+      const base = ov
+        ? {
+            ...l,
+            ...ov,
+            subjectName: subjectMap.get(ov.subjectId) ?? ov.subjectId,
+            yearLabel: YEAR_LABELS[ov.yearKey],
+            isEdited: true,
+          }
+        : l;
+      const k = `${base.subjectId}:${base.yearKey}`;
+      totalCountsByBand.set(k, (totalCountsByBand.get(k) ?? 0) + 1);
+      return base;
     });
-    const customCountsByBand = new Map<string, number>();
+
     for (const cl of customLessons) {
       const k = `${cl.subjectId}:${cl.yearKey}`;
-      customCountsByBand.set(k, (customCountsByBand.get(k) ?? 0) + 1);
+      totalCountsByBand.set(k, (totalCountsByBand.get(k) ?? 0) + 1);
     }
-    const bandCustomIdx = new Map<string, number>();
+
+    const runningIdxByBand = new Map<string, number>();
+    const builtinWithOverrides: FlattenedLesson[] = tempBuiltins.map((l) => {
+      const k = `${l.subjectId}:${l.yearKey}`;
+      const nextIdx = (runningIdxByBand.get(k) ?? 0) + 1;
+      runningIdxByBand.set(k, nextIdx);
+      return {
+        ...l,
+        indexInBand: nextIdx,
+        bandTotal: totalCountsByBand.get(k) ?? 1,
+      };
+    });
+
     const customFlattened: FlattenedLesson[] = customLessons.map((cl) => {
       const k = `${cl.subjectId}:${cl.yearKey}`;
-      const baseLen = bandCountMap.get(k) ?? 0;
-      const offset = bandCustomIdx.get(k) ?? 0;
-      bandCustomIdx.set(k, offset + 1);
+      const nextIdx = (runningIdxByBand.get(k) ?? 0) + 1;
+      runningIdxByBand.set(k, nextIdx);
       return {
         ...cl,
         subjectName: subjectMap.get(cl.subjectId) ?? cl.subjectId,
         yearLabel: YEAR_LABELS[cl.yearKey],
-        indexInBand: baseLen + offset + 1,
-        bandTotal: baseLen + (customCountsByBand.get(k) ?? 0),
+        indexInBand: nextIdx,
+        bandTotal: totalCountsByBand.get(k) ?? 1,
         isCustom: true,
       };
     });
     return [...builtinWithOverrides, ...customFlattened];
-  }, [lessonOverrides, customLessons]);
+  }, [lessonOverrides, customLessons, hiddenBuiltinSet]);
 
   const bandLessons = useMemo(
     () => mergedLessons.filter((l) => l.subjectId === subjectId && l.yearKey === yearKey),
@@ -1411,6 +1430,48 @@ export default function App() {
     });
   };
 
+  const handleHideBuiltinLesson = (lesson: FlattenedLesson) => {
+    if (lesson.isCustom) return;
+    setHiddenBuiltinIds((prev) => (prev.includes(lesson.id) ? prev : [...prev, lesson.id]));
+    showToast(`Removed "${lesson.title}"`, {
+      label: 'Undo',
+      onAction: () => {
+        setHiddenBuiltinIds((prev) => prev.filter((id) => id !== lesson.id));
+        setSubjectId(lesson.subjectId);
+        setYearKey(lesson.yearKey);
+        setTopicId(lesson.id);
+        showToast('Restored default lesson');
+      },
+    });
+  };
+
+  const handleRestoreAllDefaultLessons = () => {
+    setHiddenBuiltinIds([]);
+    showToast(`Restored all ${ALL_LESSONS.length} default lessons`);
+  };
+
+  const handleDeleteAllDefaultLessons = () => {
+    const prevHidden = [...hiddenBuiltinIds];
+    setConfirmState({
+      open: true,
+      title: 'Delete All Default Lessons?',
+      description: `This hides all ${ALL_LESSONS.length} built-in default lessons so you can start cleanly with your own custom or shared lessons. Your custom lessons, favourites, notes, and logbook stay untouched—and you can restore defaults anytime in Settings.`,
+      confirmLabel: 'Delete All Defaults',
+      destructive: true,
+      onConfirm: () => {
+        setHiddenBuiltinIds(ALL_LESSONS.map((l) => l.id));
+        setConfirmState(null);
+        showToast(`Deleted all ${ALL_LESSONS.length} default lessons`, {
+          label: 'Undo',
+          onAction: () => {
+            setHiddenBuiltinIds(prevHidden);
+            showToast('Restored default lessons');
+          },
+        });
+      },
+    });
+  };
+
   const handleDeleteCustomLesson = (lesson: FlattenedLesson) => {
     if (!lesson.isCustom) return;
     const deletedRecord = customLessons.find((c) => c.id === lesson.id);
@@ -1471,6 +1532,7 @@ export default function App() {
       if (d.marginNotes) setMarginNotes(d.marginNotes);
       if (d.customLessons) setCustomLessons(d.customLessons);
       if (d.lessonOverrides) setLessonOverrides(d.lessonOverrides);
+      if (Array.isArray(d.hiddenBuiltinIds)) setHiddenBuiltinIds(d.hiddenBuiltinIds);
       if (d.quickMacros && d.quickMacros.length > 0) setQuickMacros(d.quickMacros);
       if (d.classLogbook) setClassLogbook(d.classLogbook);
       if (d.readingFontSize) setReadingFontSize(d.readingFontSize);
@@ -1504,6 +1566,7 @@ export default function App() {
       setMarginNotes,
       setCustomLessons,
       setLessonOverrides,
+      setHiddenBuiltinIds,
       setQuickMacros,
       setClassLogbook,
       setReadingFontSize,
@@ -1547,12 +1610,14 @@ export default function App() {
     if (entries.length === 0) return;
     const prevCustom = [...customLessons];
     const prevOverrides = { ...lessonOverrides };
+    const prevHiddenBuiltins = [...hiddenBuiltinIds];
     const builtinIdSet = new Set(ALL_LESSONS.map((l) => l.id));
     const now = Date.now();
     const authorTag = authorName.trim() || 'Shared';
 
     let nextCustom = [...customLessons];
     const nextOverrides = { ...lessonOverrides };
+    let nextHiddenBuiltins = [...hiddenBuiltinIds];
     let firstImportedNav: { subjectId: SubjectId; yearKey: YearBandKey; id: string } | null = null;
     let appliedCount = 0;
     let replacedCount = 0;
@@ -1575,6 +1640,7 @@ export default function App() {
           (!resolution && builtinStrategy === 'builtin-override'));
 
       if (shouldOverrideBuiltin) {
+        nextHiddenBuiltins = nextHiddenBuiltins.filter((id) => id !== item.sourceId);
         nextOverrides[item.sourceId] = {
           id: item.sourceId,
           subjectId: item.subjectId,
@@ -1685,6 +1751,7 @@ export default function App() {
 
     setCustomLessons(nextCustom);
     setLessonOverrides(nextOverrides);
+    setHiddenBuiltinIds(nextHiddenBuiltins);
     soundEngine.playSfx('owlPost', sfxEnabled);
 
     if (firstImportedNav && appliedCount <= 3) {
@@ -1707,6 +1774,7 @@ export default function App() {
       onAction: () => {
         setCustomLessons(prevCustom);
         setLessonOverrides(prevOverrides);
+        setHiddenBuiltinIds(prevHiddenBuiltins);
         showToast('Reverted pack import');
       },
     });
@@ -2100,16 +2168,87 @@ export default function App() {
                 }
                 onInlineUpdateLesson={handleInlineUpdateLesson}
                 onRevertBuiltinLesson={() => handleRevertBuiltinLesson(activeLesson)}
+                onHideBuiltinLesson={() => handleHideBuiltinLesson(activeLesson)}
                 onDeleteCustomLesson={() => handleDeleteCustomLesson(activeLesson)}
                 leviosaActive={leviosaActive}
                 riddikulusPulseId={riddikulusPulseId}
               />
             ) : (
               <div
-                className="folio-sheet folio-measure rounded-2xl p-12 text-center italic w-full mx-auto"
+                className="folio-sheet folio-measure rounded-2xl p-10 text-center w-full mx-auto space-y-4"
                 style={{ color: 'var(--ink-muted)' }}
               >
-                No lessons matched your current filter.
+                <div className="space-y-1.5">
+                  <h2 className="font-cinzel text-lg font-semibold" style={{ color: 'var(--ink)' }}>
+                    {mergedLessons.length === 0 ? 'Clean Slate Folio' : 'No Lessons Shown Here'}
+                  </h2>
+                  <p className="text-sm leading-relaxed max-w-md mx-auto">
+                    {mergedLessons.length === 0
+                      ? 'All built-in lessons have been removed. Create your own lesson, import a lesson pack from another professor, or restore the default curriculum anytime.'
+                      : 'No lessons matched this year band or filter.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditorState({ open: true, mode: 'create', sourceLesson: null })
+                    }
+                    className="px-4 py-2 rounded-xl text-xs folio-cta"
+                  >
+                    + Create Lesson
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExchangeState({
+                        open: true,
+                        tab: 'import',
+                        preselectCurrent: false,
+                        pendingPack: null,
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-xl text-xs font-medium border folio-hover"
+                    style={{
+                      background: 'var(--surface-elevated)',
+                      borderColor: 'var(--hairline-strong)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    Import Lesson Pack
+                  </button>
+                  {(searchQuery.trim() || lessonFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setLessonFilter('all');
+                      }}
+                      className="px-3.5 py-2 rounded-xl text-xs font-medium border folio-hover"
+                      style={{
+                        background: 'var(--surface-elevated)',
+                        borderColor: 'var(--hairline-strong)',
+                        color: 'var(--ink)',
+                      }}
+                    >
+                      Clear Filter
+                    </button>
+                  )}
+                  {hiddenBuiltinIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRestoreAllDefaultLessons}
+                      className="px-3.5 py-2 rounded-xl text-xs font-medium border folio-hover"
+                      style={{
+                        background: 'var(--accent-soft)',
+                        borderColor: 'var(--accent-border)',
+                        color: 'var(--accent-ink)',
+                      }}
+                    >
+                      Restore Default Lessons ({hiddenBuiltinIds.length})
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -2420,6 +2559,8 @@ export default function App() {
         dataPath={diskDataPath}
         customCount={customLessons.length}
         editedCount={Object.keys(lessonOverrides).length}
+        hiddenBuiltinCount={hiddenBuiltinIds.length}
+        totalBuiltinCount={ALL_LESSONS.length}
         favoriteCount={favoriteIds.size}
         taughtCount={taughtIds.size}
         onChangeProfessorName={setProfessorName}
@@ -2442,6 +2583,8 @@ export default function App() {
         }
         onExportBackup={handleExportBackup}
         onImportBackupFile={handleImportBackupFile}
+        onDeleteAllDefaultLessons={handleDeleteAllDefaultLessons}
+        onRestoreAllDefaultLessons={handleRestoreAllDefaultLessons}
         onClose={() => setProfessorModalOpen(false)}
       />
 

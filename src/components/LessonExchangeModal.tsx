@@ -231,6 +231,20 @@ export function LessonExchangeModal({
     return map;
   }, [curriculum]);
 
+  const previewAnalysis = useMemo(
+    () => (previewPack ? analyzePack(previewPack) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [previewPack, allLessons, customLessonIds, editedBuiltinIds]
+  );
+
+  const conflictIndices = useMemo(
+    () =>
+      previewAnalysis
+        .map((info, idx) => (info.status === 'conflict' && importSelectedIdx.has(idx) ? idx : -1))
+        .filter((idx) => idx >= 0),
+    [previewAnalysis, importSelectedIdx]
+  );
+
   if (!isOpen) return null;
 
   const applyScopePreset = (ids: string[], defaultTitle: string, nextSubjectFilter: 'all' | SubjectId) => {
@@ -297,20 +311,6 @@ export function LessonExchangeModal({
       setImportError('Could not read the selected file.');
     }
   };
-
-  const previewAnalysis = useMemo(
-    () => (previewPack ? analyzePack(previewPack) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [previewPack, allLessons, customLessonIds, editedBuiltinIds]
-  );
-
-  const conflictIndices = useMemo(
-    () =>
-      previewAnalysis
-        .map((info, idx) => (info.status === 'conflict' && importSelectedIdx.has(idx) ? idx : -1))
-        .filter((idx) => idx >= 0),
-    [previewAnalysis, importSelectedIdx]
-  );
 
   const hasNonConflictingBuiltinInPreview = previewPack
     ? previewPack.lessons.some(

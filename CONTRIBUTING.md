@@ -4,7 +4,7 @@ Thank you for helping improve **Hogwarts Professor's Folio**!
 
 ## Development Setup
 
-Requires **Node.js 20+** (`.nvmrc` is set to `20`).
+Requires **Node.js 22+** (`.nvmrc` is set to `22`).
 
 ```bash
 npm ci

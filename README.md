@@ -78,7 +78,7 @@ Each lesson unfolds across four illuminated Roman-numeral phases with brass fili
 
 ## Development & Building from Source
 
-Requires **Node.js 20+** (see [`.nvmrc`](.nvmrc)):
+Requires **Node.js 22+** (see [`.nvmrc`](.nvmrc)):
 
 ```bash
 npm ci

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Do not fall back to unsandboxed execution if namespace creation fails.
+appdir=$(dirname "$(readlink -f "$0")")
+export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export XDG_DATA_DIRS="$appdir/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+exec "$appdir/hogwarts-folio" "$@"

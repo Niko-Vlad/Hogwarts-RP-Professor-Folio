@@ -52,9 +52,13 @@
     "linux": {
       "target": ["AppImage", "deb"],
       "category": "Education",
+      "extraFiles": [{ "from": "build/linux/AppRun", "to": "AppRun" }],
       "executableName": "hogwarts-folio",
       "icon": "build/icon.png",
       "artifactName": "Hogwarts-Folio-${version}-${arch}.${ext}"
+    },
+    "appImage": {
+      "executableArgs": []
     },
     "deb": {
       "maintainer": "Hogwarts RP Faculty Edition <noreply@github.com>"

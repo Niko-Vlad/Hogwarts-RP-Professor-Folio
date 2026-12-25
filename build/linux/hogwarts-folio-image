@@ -1,0 +1,7 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# Ubuntu 24.04 user namespace integration for this root-owned image only.
+profile hogwarts-folio-image "/opt/hogwarts-folio-image/Folio.AppImage" flags=(unconfined) {
+  userns,
+}

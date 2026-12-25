@@ -54,7 +54,13 @@ async function desktop(t) {
 test('desktop close flush finishes writing before returning to the renderer', async (t) => {
   const { dir, ipc, event } = await desktop(t);
   const request = event();
+  const replies = [];
+  Object.defineProperty(request, 'returnValue', {
+    set(value) { replies.push(value); },
+    get() { return replies[0]; },
+  });
   ipc.emit('desktop:flush-before-close', request, { version: 1, professorName: 'Last edit', updatedAt: 1 });
+  assert.deepEqual(replies, [true]);
   assert.equal(request.returnValue, true);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'folio-data.json'), 'utf8')).professorName, 'Last edit');
 });

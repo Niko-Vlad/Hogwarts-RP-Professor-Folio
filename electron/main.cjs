@@ -96,8 +96,11 @@ function registerDesktopIpc() {
   });
 
   ipcMain.on('desktop:flush-before-close', (event, payload) => {
-    event.returnValue = false;
-    if (!trusted(event) || !resolvedDataFilePath) return;
+    // Electron sends the synchronous reply on the first assignment.
+    if (!trusted(event) || !resolvedDataFilePath) {
+      event.returnValue = false;
+      return;
+    }
     try {
       if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 10 * 1024 * 1024) {
         throw new Error('Folio data exceeds the automatic save size limit. Export a backup instead.');

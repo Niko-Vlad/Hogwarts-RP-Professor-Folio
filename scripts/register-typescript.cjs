@@ -10,4 +10,3 @@ require.extensions['.ts'] = (module, filename) => {
   });
   module._compile(code, filename);
 };
-

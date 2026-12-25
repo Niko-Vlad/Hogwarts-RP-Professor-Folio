@@ -1,4 +1,3 @@
-import { isInteractiveTarget } from '../utils/keyboard';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { isInteractiveTarget } from '../utils/keyboard';
 import type { ChatFormatStyle, FlattenedLesson, RosterStudent } from '../types/curriculum';
 import { formatChatPreview, formatEmoteForChat } from '../utils/chatFormat';
 
@@ -196,14 +196,9 @@ export function TeleprompterModal({
   onFairPickStudent,
   onClose,
 }: TeleprompterModalProps) {
-  const cues = useMemo(() => buildCueSlides(lesson), [lesson]);
   const dialogRef = useDialogFocus(isOpen, false);
-  const [rawCueIndex, setCueIndex] = useState(0);
-  const cueIndex = Math.max(0, Math.min(rawCueIndex, Math.max(0, cues.length - 1)));
-
-  useEffect(() => {
-    setCueIndex((index) => Math.max(0, Math.min(index, cues.length - 1)));
-  }, [cues.length]);
+  const cues = useMemo(() => buildCueSlides(lesson), [lesson]);
+  const [cueIndex, setCueIndex] = useState(0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -214,6 +209,10 @@ export function TeleprompterModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (cueIndex >= cues.length && cueIndex > 0) {
+      setCueIndex(Math.max(0, cues.length - 1));
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key !== 'Escape' && (isInteractiveTarget(e.target) || cues.length === 0)) return;
@@ -289,7 +288,7 @@ export function TeleprompterModal({
     <div
       className="no-print fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
       ref={dialogRef}
-        role="dialog"
+      role="dialog"
       aria-modal="true"
       aria-label="Lesson Teleprompter Present Mode"
       onClick={onClose}

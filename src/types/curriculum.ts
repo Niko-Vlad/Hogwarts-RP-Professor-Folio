@@ -171,6 +171,7 @@ export interface FolioBackupPayload {
   houseTheme: HouseTheme;
   surfaceMode: SurfaceMode;
   candlesEnabled?: boolean;
+  lowResourceMode?: boolean;
   wandTrailEnabled?: boolean;
   sfxEnabled?: boolean;
   taughtIds: string[];

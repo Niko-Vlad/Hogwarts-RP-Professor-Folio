@@ -51,6 +51,7 @@ export function parseBackupJson(
       result.surfaceMode = obj.surfaceMode;
     }
     if (typeof obj.candlesEnabled === 'boolean') result.candlesEnabled = obj.candlesEnabled;
+    if (typeof obj.lowResourceMode === 'boolean') result.lowResourceMode = obj.lowResourceMode;
     if (typeof obj.wandTrailEnabled === 'boolean') result.wandTrailEnabled = obj.wandTrailEnabled;
     if (typeof obj.sfxEnabled === 'boolean') result.sfxEnabled = obj.sfxEnabled;
     if (typeof obj.updatedAt === 'number') result.updatedAt = obj.updatedAt;

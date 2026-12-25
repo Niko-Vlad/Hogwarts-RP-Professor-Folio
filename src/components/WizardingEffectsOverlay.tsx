@@ -7,6 +7,7 @@ interface WizardingEffectsOverlayProps {
   houseTheme: HouseTheme;
   marauderMapActive: boolean;
   peevesActive: boolean;
+  lowResourceMode: boolean;
   patronusPulseId: number;
   owlFlightId: number;
   timeTurnerPulseId: number;
@@ -121,6 +122,7 @@ export function WizardingEffectsOverlay({
   houseTheme,
   marauderMapActive,
   peevesActive,
+  lowResourceMode,
   patronusPulseId,
   owlFlightId,
   timeTurnerPulseId,
@@ -139,7 +141,7 @@ export function WizardingEffectsOverlay({
       className="no-print fixed inset-0 pointer-events-none z-40 overflow-hidden select-none"
     >
       {/* 1. Animated Owl Post Barn Owl Carrying Wax-Sealed Scroll */}
-      {owlFlightId > 0 && (
+      {!lowResourceMode && owlFlightId > 0 && (
         <div
           aria-hidden="true"
           key={`owl-${owlFlightId}`}
@@ -165,7 +167,7 @@ export function WizardingEffectsOverlay({
       )}
 
       {/* 2. Expecto Patronum Silver Guardian Mist Wave */}
-      {patronusPulseId > 0 && (
+      {!lowResourceMode && patronusPulseId > 0 && (
         <div aria-hidden="true" key={`patronus-${patronusPulseId}`} className="fixed inset-0 z-40">
           <div
             className="absolute inset-0 transition-opacity duration-1000"
@@ -184,7 +186,7 @@ export function WizardingEffectsOverlay({
       )}
 
       {/* 3. Spinning Time-Turner Medallion */}
-      {timeTurnerPulseId > 0 && (
+      {!lowResourceMode && timeTurnerPulseId > 0 && (
         <div
           aria-hidden="true"
           key={`tt-${timeTurnerPulseId}`}
@@ -203,7 +205,7 @@ export function WizardingEffectsOverlay({
       )}
 
       {/* 4. Obliviate Purely Visual Memory Ripple */}
-      {obliviatePulseId > 0 && (
+      {!lowResourceMode && obliviatePulseId > 0 && (
         <div
           aria-hidden="true"
           key={`obl-${obliviatePulseId}`}

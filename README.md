@@ -56,6 +56,10 @@ Each lesson unfolds across four illuminated Roman-numeral phases with brass fili
 
 ---
 
+## Playing alongside Folio
+
+Open **Appearance and Typography → Low resource mode** to pause floating candles, wand trails, castle scenery, the Golden Snitch and decorative motion. This also turns off backdrop blur. Switch it off to restore your previous appearance settings. The switch is saved with your Folio profile. Sound controls remain available under Castle & Magic.
+
 ## Keyboard Shortcuts
 
 | Key | Action |

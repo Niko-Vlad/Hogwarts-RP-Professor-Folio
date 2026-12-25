@@ -13,37 +13,13 @@ assert(isAbsolute(executable));
 assert.notEqual(process.getuid(), 0, 'Launch Folio as a desktop user');
 let profile;
 
-// Chromium can spawn its children from worker threads. Walk PPid links
-// instead of relying on the children of the main thread alone.
-async function findRenderer(parent) {
-  const parents = new Map();
-  const renderers = [];
-  for (const pid of await readdir('/proc')) {
-    if (!/^\d+$/.test(pid)) continue;
-    try {
-      const status = await readFile('/proc/' + pid + '/status', 'utf8');
-      parents.set(Number(pid), Number(status.match(/^PPid:\s+(\d+)/m)?.[1]));
-      if (!status.includes('Uid:\t' + process.getuid() + '\t')) continue;
-      const args = (await readFile('/proc/' + pid + '/cmdline', 'utf8')).split('\0');
-      if (args.includes('--type=renderer')) renderers.push({ pid: Number(pid), status });
-    } catch (error) {
-      if (!['ENOENT', 'ESRCH', 'EACCES'].includes(error.code)) throw error;
-    }
-  }
-
-  for (const renderer of renderers) {
-    let pid = renderer.pid;
-    while (pid && pid !== parent) pid = parents.get(pid);
-    if (pid !== parent) continue;
-    assert.match(renderer.status, /^Seccomp:\s+2$/m);
-    assert.match(renderer.status, /^NoNewPrivs:\s+1$/m);
-    return true;
-  }
-  return false;
-}
-
 async function launch(previousRevision) {
-  const child = spawn(executable, [], { stdio: 'inherit' });
+  const child = spawn(executable, ['--folio-report-renderer'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => { output += chunk; });
   const done = once(child, 'exit');
   try {
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -65,8 +41,13 @@ async function launch(previousRevision) {
       assert.equal(data.version, 1);
       assert(Array.isArray(data.classRoster));
       assert(Array.isArray(data.customLessons));
-      const renderer = await findRenderer(child.pid);
-      assert(renderer, 'No sandboxed Chromium renderer found');
+      // Sandboxed Chromium workers may hide their command line from /proc.
+      // Use the PID Electron reports for this specific window instead.
+      const renderer = output.match(/^Folio renderer PID (\d+)$/m)?.[1];
+      if (!renderer) continue;
+      const status = await readFile('/proc/' + renderer + '/status', 'utf8');
+      assert.match(status, /^Seccomp:\s+2$/m);
+      assert.match(status, /^NoNewPrivs:\s+1$/m);
       console.log('Renderer has seccomp filtering and NoNewPrivs');
       return data.updatedAt;
     }

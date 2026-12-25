@@ -406,6 +406,12 @@ function createWindow(port) {
     },
   });
 
+  if (process.platform === 'linux' && process.argv.includes('--folio-report-renderer')) {
+    win.webContents.once('did-finish-load', () => {
+      console.log('Folio renderer PID ' + win.webContents.getOSProcessId());
+    });
+  }
+
   win.setMenuBarVisibility(false);
 
   const openExternalSafe = (rawUrl) => {

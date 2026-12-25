@@ -1,4 +1,5 @@
 export function emitWandSparks(x: number, y: number, colorOverride?: string) {
+  if (document.body.hasAttribute('data-low-resource')) return;
   const palette = colorOverride
     ? [colorOverride, '#fff5d6', '#f2cf66']
     : ['#ebd089', '#f9e6bc', '#c9a24b', '#ffffff'];

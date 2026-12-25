@@ -176,6 +176,7 @@ export default function App() {
     false
   );
   const [surfaceMode, setSurfaceMode] = useLocalStorage<SurfaceMode>('clr_hogwarts_surface_v1', 'dark');
+  const [lowResourceMode, setLowResourceMode] = useLocalStorage<boolean>('clr_hogwarts_low_resource_v1', false);
   const [candlesEnabled, setCandlesEnabled] = useLocalStorage<boolean>('clr_hogwarts_candles_v1', true);
   const [castleAtmosphereEnabled, setCastleAtmosphereEnabled] = useLocalStorage<boolean>(
     'clr_hogwarts_castle_atm_v1',
@@ -326,6 +327,11 @@ export default function App() {
   }, [houseTheme]);
 
   useEffect(() => {
+    document.body.toggleAttribute('data-low-resource', lowResourceMode);
+    return () => document.body.removeAttribute('data-low-resource');
+  }, [lowResourceMode]);
+
+  useEffect(() => {
     document.body.setAttribute('data-surface', surfaceMode);
     getDesktopBridge()?.setTitleBarSurface(surfaceMode);
   }, [surfaceMode]);
@@ -373,6 +379,7 @@ export default function App() {
           if (d.primarySubjectId) setPrimarySubjectId(d.primarySubjectId);
           if (d.houseTheme) setHouseTheme(d.houseTheme);
           if (d.surfaceMode) setSurfaceMode(d.surfaceMode);
+          if (typeof d.lowResourceMode === 'boolean') setLowResourceMode(d.lowResourceMode);
           if (typeof d.candlesEnabled === 'boolean') setCandlesEnabled(d.candlesEnabled);
           if (typeof d.castleAtmosphereEnabled === 'boolean') {
             setCastleAtmosphereEnabled(d.castleAtmosphereEnabled);
@@ -463,6 +470,7 @@ export default function App() {
       primarySubjectId,
       houseTheme,
       surfaceMode,
+      lowResourceMode,
       candlesEnabled,
       castleAtmosphereEnabled,
       skyMode,
@@ -497,6 +505,7 @@ export default function App() {
       primarySubjectId,
       houseTheme,
       surfaceMode,
+      lowResourceMode,
       candlesEnabled,
       castleAtmosphereEnabled,
       skyMode,
@@ -992,6 +1001,10 @@ export default function App() {
   ]);
 
   const handleTriggerSpell = (spell: SpellId) => {
+    if (lowResourceMode && ['lumos', 'nox', 'peeves', 'time-turner', 'leviosa'].includes(spell)) {
+      showToast('Turn off Low resource mode in Appearance to use this effect.');
+      return;
+    }
     switch (spell) {
       case 'lumos':
         setSurfaceMode('parchment');
@@ -1520,6 +1533,7 @@ export default function App() {
       if (d.primarySubjectId) setPrimarySubjectId(d.primarySubjectId);
       if (d.houseTheme) setHouseTheme(d.houseTheme);
       if (d.surfaceMode) setSurfaceMode(d.surfaceMode);
+      if (typeof d.lowResourceMode === 'boolean') setLowResourceMode(d.lowResourceMode);
       if (d.candlesEnabled !== undefined) setCandlesEnabled(d.candlesEnabled);
       if (d.castleAtmosphereEnabled !== undefined) {
         setCastleAtmosphereEnabled(d.castleAtmosphereEnabled);
@@ -1558,6 +1572,7 @@ export default function App() {
       setPrimarySubjectId,
       setHouseTheme,
       setSurfaceMode,
+      setLowResourceMode,
       setCandlesEnabled,
       setCastleAtmosphereEnabled,
       setSkyMode,
@@ -2002,42 +2017,47 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col relative antialiased selection:bg-amber-700/30">
-      <CastleAtmosphere
-        enabled={castleAtmosphereEnabled}
-        surfaceMode={surfaceMode}
-        houseTheme={houseTheme}
-        skyMode={skyMode}
-        ambientChannels={ambientChannels}
-      />
-      <SubjectMagicLayer
-        activeSubjectId={activeLesson?.subjectId ?? subjectId}
-        surfaceMode={surfaceMode}
-        enabled={castleAtmosphereEnabled}
-      />
-      <CandlesCanvas
-        enabled={candlesEnabled}
-        surfaceMode={surfaceMode}
-        windActive={ambientChannels.wind.enabled}
-        leviosaActive={leviosaActive}
-        candleCommand={candleCommand}
-        onCandleToast={(msg) => showToast(msg)}
-      />
-      <GoldenSnitchScroll
-        visible={!liveMode && !miniMode && Boolean(activeLesson)}
-        houseTheme={houseTheme}
-        onCatchSnitch={(houseName) => {
-          soundEngine.playSfx('snitch', sfxEnabled);
-          showToast(`Caught the Golden Snitch! 150 Points to ${houseName}!`);
-        }}
-      />
+      {!lowResourceMode && (
+        <>
+          <CastleAtmosphere
+            enabled={castleAtmosphereEnabled}
+            surfaceMode={surfaceMode}
+            houseTheme={houseTheme}
+            skyMode={skyMode}
+            ambientChannels={ambientChannels}
+          />
+          <SubjectMagicLayer
+            activeSubjectId={activeLesson?.subjectId ?? subjectId}
+            surfaceMode={surfaceMode}
+            enabled={castleAtmosphereEnabled}
+          />
+          <CandlesCanvas
+            enabled={candlesEnabled}
+            surfaceMode={surfaceMode}
+            windActive={ambientChannels.wind.enabled}
+            leviosaActive={leviosaActive}
+            candleCommand={candleCommand}
+            onCandleToast={(msg) => showToast(msg)}
+          />
+          <GoldenSnitchScroll
+            visible={!liveMode && !miniMode && Boolean(activeLesson)}
+            houseTheme={houseTheme}
+            onCatchSnitch={(houseName) => {
+              soundEngine.playSfx('snitch', sfxEnabled);
+              showToast(`Caught the Golden Snitch! 150 Points to ${houseName}!`);
+            }}
+          />
+          <WandTrail enabled={wandTrailEnabled} />
+        </>
+      )}
       <WizardingEffectsOverlay
         houseTheme={houseTheme}
         marauderMapActive={marauderMapActive}
         peevesActive={peevesActive}
-        patronusPulseId={patronusPulseId}
-        owlFlightId={owlFlightId}
-        timeTurnerPulseId={timeTurnerPulseId}
-        obliviatePulseId={obliviatePulseId}
+        patronusPulseId={lowResourceMode ? 0 : patronusPulseId}
+        owlFlightId={lowResourceMode ? 0 : owlFlightId}
+        timeTurnerPulseId={lowResourceMode ? 0 : timeTurnerPulseId}
+        obliviatePulseId={lowResourceMode ? 0 : obliviatePulseId}
         rosterStudents={classRoster}
         onDismissPeeves={() => {
           setPeevesActive(false);
@@ -2051,10 +2071,9 @@ export default function App() {
           showToast('Mischief Managed.');
         }}
       />
-      <WandTrail enabled={wandTrailEnabled} />
 
-      {flashMode === 'lumos' && <div className="lumos-flash-overlay" aria-hidden="true" />}
-      {flashMode === 'nox' && <div className="nox-flash-overlay" aria-hidden="true" />}
+      {!lowResourceMode && flashMode === 'lumos' && <div className="lumos-flash-overlay" aria-hidden="true" />}
+      {!lowResourceMode && flashMode === 'nox' && <div className="nox-flash-overlay" aria-hidden="true" />}
 
       <Header
         professorName={professorName}
@@ -2410,6 +2429,13 @@ export default function App() {
       />
 
       <AppearancePopover
+        lowResourceMode={lowResourceMode}
+        onToggleLowResource={() => {
+          setLowResourceMode(!lowResourceMode);
+          setPeevesActive(false);
+          setLeviosaActive(false);
+          setCandleCommand(null);
+        }}
         isOpen={appearanceOpen}
         houseTheme={houseTheme}
         surfaceMode={surfaceMode}

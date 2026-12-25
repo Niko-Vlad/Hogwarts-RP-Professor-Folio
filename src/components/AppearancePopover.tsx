@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Castle, Flame, Moon, Sparkles, Sun, Type, Volume2 } from 'lucide-react';
+import { BatteryLow, Castle, Flame, Moon, Sparkles, Sun, Type, Volume2 } from 'lucide-react';
 import { HOUSE_THEMES, HOUSE_THEME_ORDER, getCrestUrl } from '../data/themes';
 import type {
   HouseTheme,
@@ -20,6 +20,8 @@ interface AppearancePopoverProps {
   readingWidth: ReadingWidth;
   castleAtmosphereEnabled: boolean;
   skyMode: SkyMode;
+  lowResourceMode: boolean;
+  onToggleLowResource: () => void;
   candlesEnabled: boolean;
   wandTrailEnabled: boolean;
   sfxEnabled: boolean;
@@ -45,6 +47,8 @@ export function AppearancePopover({
   readingWidth,
   castleAtmosphereEnabled,
   skyMode,
+  lowResourceMode,
+  onToggleLowResource,
   candlesEnabled,
   wandTrailEnabled,
   sfxEnabled,
@@ -70,7 +74,7 @@ export function AppearancePopover({
       <div
         role="dialog"
         aria-label="Theme Studio: Style and Castle Magic"
-        className="no-print apple-popover fixed top-[56px] right-3 sm:right-5 z-50 w-[322px] rounded-2xl p-3.5 space-y-3.5"
+        className="no-print apple-popover fixed top-[56px] right-3 sm:right-5 z-50 w-[322px] max-w-[95vw] max-h-[calc(100dvh-68px)] overflow-y-auto rounded-2xl p-3.5 space-y-3.5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 2-Tab Segmented Switcher */}
@@ -90,6 +94,23 @@ export function AppearancePopover({
             className="apple-segmented-item flex-1 py-1.5 text-xs"
           >
             Castle &amp; Magic
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+              <BatteryLow className="w-4 h-4" aria-hidden="true" />
+              Low resource mode
+            </div>
+            <p id="resource-hint" className="mt-1 text-xs" style={{ color: 'var(--ink-muted)' }}>
+              {lowResourceMode ? 'Visual effects paused. Turn off to restore your settings.' : 'Pause visual effects and blur while playing.'}
+            </p>
+          </div>
+          <button type="button" role="switch" aria-label="Low resource mode" aria-describedby="resource-hint"
+            aria-checked={lowResourceMode} data-checked={lowResourceMode}
+            onClick={onToggleLowResource} className="apple-switch shrink-0">
+            <span className="apple-switch-thumb" />
           </button>
         </div>
 
@@ -226,93 +247,95 @@ export function AppearancePopover({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
-              <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
-                <Castle className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
-                <span>Castle Skyline &amp; Owls</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={castleAtmosphereEnabled}
-                aria-label="Toggle Castle Atmosphere"
-                data-checked={castleAtmosphereEnabled}
-                onClick={onToggleCastleAtmosphere}
-                className="apple-switch"
-              >
-                <span className="apple-switch-thumb" />
-              </button>
-            </div>
-
-            {castleAtmosphereEnabled && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] px-0.5" style={{ color: 'var(--ink-muted)' }}>
-                  <span>Castle Sky</span>
-                  <span>
-                    {skyMode === 'auto'
-                      ? `Auto (${resolveSkyPhase('auto').replace(/^./, (c) => c.toUpperCase())})`
-                      : skyMode.replace(/^./, (c) => c.toUpperCase())}
-                  </span>
-                </div>
-                <div className="apple-segmented w-full" role="group" aria-label="Castle Sky Time">
-                  {(
-                    [
-                      { id: 'auto', label: 'Auto' },
-                      { id: 'dawn', label: 'Dawn' },
-                      { id: 'day', label: 'Day' },
-                      { id: 'dusk', label: 'Dusk' },
-                      { id: 'night', label: 'Night' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-active={skyMode === opt.id}
-                      onClick={() => onSetSkyMode(opt.id)}
-                      className="apple-segmented-item flex-1 py-1 text-[11px]"
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+            <fieldset disabled={lowResourceMode} className="space-y-3 disabled:opacity-60">
+              <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
+                <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
+                  <Castle className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
+                  <span>Castle Skyline &amp; Owls</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={castleAtmosphereEnabled}
+                  aria-label="Toggle Castle Atmosphere"
+                  data-checked={castleAtmosphereEnabled}
+                  onClick={onToggleCastleAtmosphere}
+                  className="apple-switch"
+                >
+                  <span className="apple-switch-thumb" />
+                </button>
               </div>
-            )}
 
-            <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
-              <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
-                <Flame className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
-                <span>Floating Candles</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={candlesEnabled}
-                aria-label="Toggle Floating Candles"
-                data-checked={candlesEnabled}
-                onClick={onToggleCandles}
-                className="apple-switch"
-              >
-                <span className="apple-switch-thumb" />
-              </button>
-            </div>
+              {castleAtmosphereEnabled && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] px-0.5" style={{ color: 'var(--ink-muted)' }}>
+                    <span>Castle Sky</span>
+                    <span>
+                      {skyMode === 'auto'
+                        ? `Auto (${resolveSkyPhase('auto').replace(/^./, (c) => c.toUpperCase())})`
+                        : skyMode.replace(/^./, (c) => c.toUpperCase())}
+                    </span>
+                  </div>
+                  <div className="apple-segmented w-full" role="group" aria-label="Castle Sky Time">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'dawn', label: 'Dawn' },
+                        { id: 'day', label: 'Day' },
+                        { id: 'dusk', label: 'Dusk' },
+                        { id: 'night', label: 'Night' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-active={skyMode === opt.id}
+                        onClick={() => onSetSkyMode(opt.id)}
+                        className="apple-segmented-item flex-1 py-1 text-[11px]"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-            <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
-              <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
-                <Sparkles className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
-                <span>Wand Spark Trail</span>
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={wandTrailEnabled}
-                aria-label="Toggle Wand Spark Trail"
-                data-checked={wandTrailEnabled}
-                onClick={onToggleWandTrail}
-                className="apple-switch"
-              >
-                <span className="apple-switch-thumb" />
-              </button>
-            </div>
+              <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
+                <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
+                  <Flame className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
+                  <span>Floating Candles</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={candlesEnabled}
+                  aria-label="Toggle Floating Candles"
+                  data-checked={candlesEnabled}
+                  onClick={onToggleCandles}
+                  className="apple-switch"
+                >
+                  <span className="apple-switch-thumb" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
+                <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>
+                  <Sparkles className="w-4 h-4" style={{ color: 'var(--accent-ink)' }} />
+                  <span>Wand Spark Trail</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={wandTrailEnabled}
+                  aria-label="Toggle Wand Spark Trail"
+                  data-checked={wandTrailEnabled}
+                  onClick={onToggleWandTrail}
+                  className="apple-switch"
+                >
+                  <span className="apple-switch-thumb" />
+                </button>
+              </div>
+            </fieldset>
 
             <div className="flex items-center justify-between gap-2 px-0.5 py-0.5">
               <span className="flex items-center gap-2 text-[13px]" style={{ color: 'var(--ink)' }}>

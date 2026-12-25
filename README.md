@@ -99,20 +99,28 @@ npm run dev
 
 ## Linux desktop (x86-64)
 
-On Linux with Node.js 22 and npm, run the following commands in a checkout.
+On **Ubuntu 24.04 and 22.04**, use the Debian package. Download the archive for your Ubuntu version from the Linux desktop workflow, unzip it and run these commands from the folder containing the package.
 
 ~~~sh
-npm ci --legacy-peer-deps
-npm run build:linux
-chmod +x release/*.AppImage
-./release/Hogwarts-Folio-*-x64.AppImage
+sha256sum -c SHA256SUMS-linux.txt
+sudo apt install ./Hogwarts-Folio-*.deb
+hogwarts-folio
 ~~~
 
-The AppImage needs FUSE 2. On a system without FUSE, run the same AppImage with --appimage-extract-and-run. For development, use npm run desktop:dev. Run Folio as your normal desktop user.
+Run Folio as a normal user. The Debian package installs Electron at a fixed path with its sandbox integration. Ubuntu 24.04 can block the portable AppImage at startup because its temporary mount lacks the installed application's sandbox configuration. Use the Debian package on that system.
+
+For the **Ubuntu 22.04 AppImage**, install FUSE 2 or use the extraction option below.
+
+~~~sh
+chmod +x ./Hogwarts-Folio-*.AppImage
+./Hogwarts-Folio-*.AppImage --appimage-extract-and-run
+~~~
+
+To build both packages from a Linux checkout with Node.js 22, run `npm ci --legacy-peer-deps` followed by `npm run build:linux`. Packages appear in `release/`.
 
 Profiles and the recovery copy live in Electron’s user data folder under XDG_CONFIG_HOME (usually ~/.config). Use Settings → Open Folder to find the exact location. To transfer from Windows, export a JSON backup and restore it in Settings. Global shortcuts and always-on-top behavior depend on your desktop and Wayland compositor.
 
-The Linux workflow builds an AppImage and checksum as workflow artifacts. It tests two launches under Xvfb with an isolated profile.
+The Linux workflow runs the installed app twice under Xvfb on each Ubuntu version. It checks profile writes and the renderer sandbox. Ubuntu 22.04 also tests the extracted AppImage.
 
 ## License & Disclaimer
 

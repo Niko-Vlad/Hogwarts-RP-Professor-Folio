@@ -1,4 +1,4 @@
-name: Linux AppImage
+name: Linux desktop
 on:
   pull_request:
     branches: [main]
@@ -10,8 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  appimage:
-    runs-on: ubuntu-22.04
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +26,15 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npm run validate
       - run: npm run build:linux
-      - name: Test the extracted AppImage with an isolated XDG profile
+      - name: Install the Ubuntu package and test two launches
+        run: |
+          set -eu
+          sudo apt-get install -y ./release/*.deb
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          xvfb-run -a node scripts/smoke-linux.mjs /usr/bin/hogwarts-folio
+      - name: Test the extracted AppImage on Ubuntu 22.04
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           set -eu
           chmod +x release/*.AppImage
@@ -30,12 +42,18 @@ jobs:
           export XDG_CONFIG_HOME="$(mktemp -d)"
           export XDG_CACHE_HOME="$(mktemp -d)"
           xvfb-run -a node scripts/smoke-linux.mjs
+      - name: Prepare tested packages
+        run: |
           cd release
-          sha256sum *.AppImage > SHA256SUMS-linux.txt
+          sha256sum *.deb > SHA256SUMS-linux.txt
+          if [ "${{ matrix.os }}" = ubuntu-22.04 ]; then
+            sha256sum *.AppImage >> SHA256SUMS-linux.txt
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Folio-Linux-x64
+          name: Folio-Linux-x64-${{ matrix.os }}
           path: |
-            release/*.AppImage
+            release/*.deb
+            ${{ matrix.os == 'ubuntu-22.04' && 'release/*.AppImage' || '' }}
             release/SHA256SUMS-linux.txt
           if-no-files-found: error

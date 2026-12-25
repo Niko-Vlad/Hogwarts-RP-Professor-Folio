@@ -1,147 +1,74 @@
-import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-function atomicWriteJson(targetPath: string, jsonText: string) {
-  const tmpPath = `${targetPath}.${process.pid}.tmp`;
-  fs.writeFileSync(tmpPath, jsonText, 'utf8');
-  fs.renameSync(tmpPath, targetPath);
-}
+// Use the desktop store in development too, so recovery behavior stays identical.
+const require = createRequire(import.meta.url);
+const { readJsonWithBackupRecovery, writeJsonAtomicallyWithBackup } = require('./electron/data-store.cjs');
 
 function folioDiskPersistencePlugin(): Plugin {
   const dataPath = path.resolve(process.cwd(), 'folio-data.json');
-  const backupPath = path.resolve(process.cwd(), 'folio-data.backup.json');
-
   return {
     name: 'folio-disk-persistence',
     configureServer(server) {
-      server.middlewares.use('/api/folio-data', (req, res, next) => {
+      server.middlewares.use('/api/folio-data', (req, res) => {
+        const reply = (status: number, payload: unknown) => {
+          res.statusCode = status;
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify(payload));
+        };
+        const origin = req.headers.origin;
+        const host = req.headers.host;
+        if (!host || (origin && origin !== `http://${host}` && origin !== `https://${host}`)) {
+          reply(403, { error: 'Cross-origin Folio access is not allowed.' });
+          return;
+        }
         if (req.method === 'GET') {
           try {
-            if (fs.existsSync(dataPath)) {
-              try {
-                const raw = fs.readFileSync(dataPath, 'utf8');
-                const parsed = JSON.parse(raw);
-                res.statusCode = 200;
-                res.setHeader('Content-Type', 'application/json');
-                res.end(
-                  JSON.stringify({
-                    exists: true,
-                    recoveredFromBackup: false,
-                    dataPath,
-                    data: parsed,
-                  })
-                );
-                return;
-              } catch {
-                try {
-                  const corruptPath = path.resolve(
-                    process.cwd(),
-                    `folio-data.corrupt-${Date.now()}.json`
-                  );
-                  fs.copyFileSync(dataPath, corruptPath);
-                } catch {
-                  // ignore quarantine error
-                }
-              }
-            }
-
-            if (fs.existsSync(backupPath)) {
-              try {
-                const backupRaw = fs.readFileSync(backupPath, 'utf8');
-                const parsedBackup = JSON.parse(backupRaw);
-                try {
-                  atomicWriteJson(dataPath, backupRaw);
-                } catch {
-                  // ignore restore write failure
-                }
-                res.statusCode = 200;
-                res.setHeader('Content-Type', 'application/json');
-                res.end(
-                  JSON.stringify({
-                    exists: true,
-                    recoveredFromBackup: true,
-                    dataPath,
-                    data: parsedBackup,
-                  })
-                );
-                return;
-              } catch {
-                // unreadable backup
-              }
-            }
-
-            res.statusCode = 200;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(
-              JSON.stringify({
-                exists: false,
-                recoveredFromBackup: false,
-                dataPath,
-                data: null,
-              })
-            );
+            reply(200, readJsonWithBackupRecovery(dataPath));
           } catch (err) {
-            res.statusCode = 500;
-            res.setHeader('Content-Type', 'application/json');
-            res.end(
-              JSON.stringify({
-                error: err instanceof Error ? err.message : 'Failed to read folio-data.json',
-              })
-            );
+            reply(500, { error: err instanceof Error ? err.message : 'Could not read Folio data.' });
           }
           return;
         }
-
-        if (req.method === 'POST') {
-          let body = '';
-          req.on('data', (chunk) => {
-            body += chunk;
-            if (body.length > 10 * 1024 * 1024) {
-              res.statusCode = 413;
-              res.end(JSON.stringify({ error: 'Payload too large' }));
-              req.destroy();
-            }
-          });
-          req.on('end', () => {
-            try {
-              const parsed = JSON.parse(body);
-              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                res.statusCode = 400;
-                res.setHeader('Content-Type', 'application/json');
-                res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
-                return;
-              }
-              if (fs.existsSync(dataPath)) {
-                try {
-                  const prevRaw = fs.readFileSync(dataPath, 'utf8');
-                  JSON.parse(prevRaw);
-                  atomicWriteJson(backupPath, prevRaw);
-                } catch {
-                  // ignore unreadable previous file
-                }
-              }
-              atomicWriteJson(dataPath, JSON.stringify(parsed, null, 2));
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify({ ok: true }));
-            } catch (err) {
-              res.statusCode = 400;
-              res.setHeader('Content-Type', 'application/json');
-              res.end(
-                JSON.stringify({
-                  error: err instanceof Error ? err.message : 'Invalid JSON',
-                })
-              );
-            }
-          });
+        if (req.method !== 'POST') {
+          reply(405, { error: 'Method not allowed.' });
           return;
         }
-
-        next();
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        let oversized = false;
+        req.on('data', (chunk: Buffer) => {
+          if (oversized) return;
+          bytes += chunk.length;
+          if (bytes > 10 * 1024 * 1024) {
+            oversized = true;
+            chunks.length = 0;
+            reply(413, { error: 'Payload too large.' });
+            return;
+          }
+          chunks.push(chunk);
+        });
+        req.on('error', () => {
+          if (!res.writableEnded) reply(400, { error: 'Incomplete request.' });
+        });
+        req.on('end', () => {
+          if (oversized) return;
+          try {
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            writeJsonAtomicallyWithBackup(dataPath, payload);
+            reply(200, { ok: true });
+          } catch (err) {
+            const code = (err as { statusCode?: number }).statusCode;
+            reply(code || (err instanceof SyntaxError ? 400 : 500), {
+              error: err instanceof Error ? err.message : 'Could not save Folio data.',
+            });
+          }
+        });
       });
     },
   };
@@ -157,6 +84,7 @@ export default defineConfig({
         '**/folio-data.backup.json',
         '**/folio-data.backup.json.*.tmp',
         '**/folio-data.corrupt-*.json',
+        '**/.build-cache/**',
       ],
     },
   },

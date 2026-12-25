@@ -30,7 +30,7 @@ interface ProfessorModalProps {
   chatFormat: ChatFormatStyle;
   customChatPrefix: string;
   globalHotkeysEnabled: boolean;
-  diskSyncStatus: 'synced' | 'syncing' | 'browser-only';
+  diskSyncStatus: 'synced' | 'syncing' | 'browser-only' | 'error';
   dataPath?: string;
   customCount: number;
   editedCount: number;
@@ -491,7 +491,9 @@ export function ProfessorModal({
                       ? 'Auto-saved to folio-data.json'
                       : diskSyncStatus === 'syncing'
                         ? 'Saving...'
-                        : 'Browser storage active'}
+                        : diskSyncStatus === 'error'
+                            ? 'Disk save needs attention'
+                            : 'Browser storage active'}
                   </span>
                 </div>
 

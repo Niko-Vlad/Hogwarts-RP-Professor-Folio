@@ -281,7 +281,7 @@ export default function App() {
 
   const [masterVolume, setMasterVolume] = useState(0.5);
   const [ambientChannels, setAmbientChannels] = useState<AmbientChannelsMap>(INITIAL_AMBIENT);
-  const [diskSyncStatus, setDiskSyncStatus] = useState<'synced' | 'syncing' | 'browser-only'>('browser-only');
+  const [diskSyncStatus, setDiskSyncStatus] = useState<'synced' | 'syncing' | 'browser-only' | 'error'>('browser-only');
   const [diskSyncAvailable, setDiskSyncAvailable] = useState(false);
   const [diskHydrated, setDiskHydrated] = useState(false);
 
@@ -354,7 +354,8 @@ export default function App() {
         if (!active) return;
         if (!res.available) {
           setDiskSyncAvailable(false);
-          setDiskSyncStatus('browser-only');
+          setDiskSyncStatus(res.error ? 'error' : 'browser-only');
+          if (res.error) showToast(res.error);
           return;
         }
         setDiskSyncAvailable(true);
@@ -545,21 +546,23 @@ export default function App() {
     };
   }, [diskHydrated, diskSyncAvailable]);
 
-  // Debounced auto-save to disk (folio-data.json) after hydration
+  // Debounced auto-save. Ignore results belonging to an older render/payload.
   useEffect(() => {
     if (!diskHydrated || !diskSyncAvailable) return;
+    let active = true;
     setDiskSyncStatus('syncing');
     const handle = window.setTimeout(() => {
-      saveFolioDataToDisk(currentPayload)
-        .then((ok) => {
-          setDiskSyncStatus(ok ? 'synced' : 'browser-only');
-        })
-        .catch(() => {
-          setDiskSyncStatus('browser-only');
-        });
+      void saveFolioDataToDisk(currentPayload).then((ok) => {
+        if (!active) return;
+        setDiskSyncStatus(ok ? 'synced' : 'error');
+        if (!ok) showToast('Disk save failed. Export a backup in Settings before closing.');
+      });
     }, 450);
-    return () => window.clearTimeout(handle);
-  }, [diskHydrated, diskSyncAvailable, currentPayload]);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [diskHydrated, diskSyncAvailable, currentPayload, showToast]);
 
   // Sync Electron Global System Hotkeys
   useEffect(() => {

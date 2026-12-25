@@ -1,3 +1,4 @@
+import { StudentProfile } from './StudentProfile';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
@@ -23,6 +24,7 @@ import type {
   ChatFormatStyle,
   FlattenedLesson,
   RosterStudent,
+  ClassLogEntry,
   SubjectCurriculum,
   SubjectId,
 } from '../types/curriculum';
@@ -48,6 +50,8 @@ interface ClassroomCompanionRailProps {
   isCurrentScheduled: boolean;
   onChangeTab: (tab: CompanionTab) => void;
   onClose: () => void;
+  logbook: ClassLogEntry[];
+  onEditStudent: (student: RosterStudent) => void;
   onAddStudents: (rawNames: string) => void;
   onCallStudent: (student: RosterStudent) => void;
   onFairPickStudent: () => void;
@@ -240,6 +244,8 @@ export function ClassroomCompanionRail({
   isCurrentScheduled,
   onChangeTab,
   onClose,
+  logbook,
+  onEditStudent,
   onAddStudents,
   onCallStudent,
   onFairPickStudent,
@@ -869,6 +875,10 @@ export function ClassroomCompanionRail({
                 </div>
               )}
 
+              <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                {rosterStudents.filter((s) => s.attendance === 'present').length} present · {rosterStudents.filter((s) => s.attendance === 'absent').length} absent · {rosterStudents.filter((s) => !s.attendance).length} unmarked
+              </p>
+              <p className="text-xs">Stamp Taught to log marked students and reset attendance. Unmarked students remain eligible for Fair Pick.</p>
               {rosterStudents.length === 0 ? (
                 <div
                   className="rounded-2xl p-6 border text-center text-xs leading-relaxed"
@@ -883,7 +893,7 @@ export function ClassroomCompanionRail({
                     return (
                       <div
                         key={st.id}
-                        className="inline-flex items-center rounded-full border text-xs overflow-hidden"
+                        className="w-full rounded-xl border text-xs p-2"
                         style={{
                           background: active ? 'var(--accent-soft)' : 'var(--me-bg)',
                           borderColor: active ? 'var(--accent-border)' : 'var(--hairline-strong)',
@@ -892,6 +902,7 @@ export function ClassroomCompanionRail({
                       >
                         <button
                           type="button"
+                          disabled={st.attendance === 'absent'}
                           onClick={() => onCallStudent(st)}
                           title={`Click to call on ${st.name}`}
                           className="pl-3 pr-1.5 py-1.5 inline-flex items-center gap-1.5 font-medium"
@@ -913,6 +924,7 @@ export function ClassroomCompanionRail({
                         >
                           <X className="w-3 h-3" />
                         </button>
+                        <StudentProfile student={st} logbook={logbook} onEdit={onEditStudent} />
                       </div>
                     );
                   })}

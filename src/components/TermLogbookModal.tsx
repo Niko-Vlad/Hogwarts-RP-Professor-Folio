@@ -16,6 +16,7 @@ interface TermLogbookModalProps {
   taughtCounts: Record<string, number>;
   logbook: ClassLogEntry[];
   onSelectSubject: (id: SubjectId) => void;
+  onCorrectAttendance: (entryId: string, studentId: string, status: 'present' | 'absent') => void;
   onUpdateLogNote: (entryId: string, notes: string) => void;
   onDeleteLogEntry: (entryId: string) => void;
   onClearLogbook: () => void;
@@ -30,6 +31,7 @@ export function TermLogbookModal({
   taughtCounts,
   logbook,
   onSelectSubject,
+  onCorrectAttendance,
   onUpdateLogNote,
   onDeleteLogEntry,
   onClearLogbook,
@@ -38,6 +40,9 @@ export function TermLogbookModal({
   const [tab, setTab] = useState<'ledger' | 'logbook'>('ledger');
 
   if (!isOpen) return null;
+
+  const names = (entry: ClassLogEntry, status: 'present' | 'absent') =>
+    entry.attendance?.filter((r) => r.status === status).map((r) => r.name).join(', ') ?? '';
 
   const exportLog = (format: 'md' | 'csv') => {
     let content = '';
@@ -49,15 +54,15 @@ export function TermLogbookModal({
           (e) =>
             `- **${new Date(e.taughtAt).toLocaleString()}** · **${e.subjectName}** (${e.yearLabel}) — *${e.lessonTitle}*${
               e.notes.trim() ? `\n  - Notes: ${e.notes.trim()}` : ''
-            }`
+            }${e.attendance?.length ? `\n  - Present: ${names(e, 'present')}\n  - Absent: ${names(e, 'absent')}` : ''}`
         ),
       ].join('\n');
     } else {
       const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
       content = [
-        'Date,Subject,Year Band,Lesson,Notes',
+        'Date,Subject,Year Band,Lesson,Notes,Present,Absent',
         ...logbook.map((e) =>
-          [new Date(e.taughtAt).toISOString(), e.subjectName, e.yearLabel, e.lessonTitle, e.notes]
+          [new Date(e.taughtAt).toISOString(), e.subjectName, e.yearLabel, e.lessonTitle, e.notes, names(e, 'present'), names(e, 'absent')]
             .map(esc)
             .join(',')
         ),
@@ -281,6 +286,26 @@ export function TermLogbookModal({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      {entry.attendance?.length ? (
+                        <div className="text-xs break-words" style={{ color: 'var(--ink-muted)' }}>
+                          <p>Present · {names(entry, 'present') || '—'}</p>
+                          <p>Absent · {names(entry, 'absent') || '—'}</p>
+                          <details className="mt-2">
+                            <summary className="cursor-pointer">Correct attendance</summary>
+                            {entry.attendance.map((row) => (
+                              <label key={row.studentId} className="flex justify-between py-1">
+                                {row.name}
+                                <select style={{ background: 'var(--input-bg)', color: 'var(--ink)' }}
+                                  value={row.status} onChange={({ target }) =>
+                                    onCorrectAttendance(entry.id, row.studentId, target.value === 'present' ? 'present' : 'absent')}>
+                                  <option value="present">Present</option>
+                                  <option value="absent">Absent</option>
+                                </select>
+                              </label>
+                            ))}
+                          </details>
+                        </div>
+                      ) : null}
                       <input
                         type="text"
                         value={entry.notes}

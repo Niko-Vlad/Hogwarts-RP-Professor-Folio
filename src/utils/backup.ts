@@ -37,6 +37,35 @@ export function parseBackupJson(
       return { ok: false, error: 'Unsupported backup version.' };
     }
 
+    const validStatus = (value: unknown) => value === 'present' || value === 'absent';
+    if (Array.isArray(obj.classLogbook)) {
+      for (const entry of obj.classLogbook) {
+        if (entry?.attendance === undefined) continue;
+        const ids = new Set<string>();
+        if (!Array.isArray(entry.attendance)) return { ok: false, error: 'Invalid attendance list.' };
+        for (const row of entry.attendance) {
+          if (!row || typeof row.studentId !== 'string' || !row.studentId.trim() || ids.has(row.studentId) ||
+              typeof row.name !== 'string' || !validStatus(row.status)) {
+            return { ok: false, error: 'Invalid or duplicate attendance record.' };
+          }
+          ids.add(row.studentId);
+        }
+      }
+    }
+    if (Array.isArray(obj.classRoster)) {
+      const ids = new Set<string>();
+      for (const student of obj.classRoster) {
+        if (!student || typeof student.id !== 'string' || !student.id.trim() || ids.has(student.id) ||
+            typeof student.name !== 'string' || !Number.isSafeInteger(student.calledCount) || student.calledCount < 0 ||
+            (student.profileNotes !== undefined && typeof student.profileNotes !== 'string') ||
+            (student.house !== undefined && !['gryffindor', 'hufflepuff', 'ravenclaw', 'slytherin'].includes(student.house)) ||
+            (student.attendance !== undefined && !validStatus(student.attendance))) {
+          return { ok: false, error: 'Invalid or duplicate student profile.' };
+        }
+        ids.add(student.id);
+      }
+    }
+
     const result: Partial<FolioBackupPayload> = { version: 1 };
 
     if (typeof obj.professorName === 'string') result.professorName = obj.professorName;

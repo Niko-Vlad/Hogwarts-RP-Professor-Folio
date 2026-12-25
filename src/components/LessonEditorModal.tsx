@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   AlertCircle,
@@ -311,6 +312,7 @@ export function LessonEditorModal({
   onClose,
   onSave,
 }: LessonEditorModalProps) {
+  const dialogRef = useDialogFocus(isOpen);
   const [activeTab, setActiveTab] = useState<EditorTab>('basics');
   const [draft, setDraft] = useState<DraftState>(() =>
     buildInitialDraft(mode, defaultSubjectId, defaultYearKey, sourceLesson)
@@ -703,6 +705,7 @@ export function LessonEditorModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) triggerBackdropHint();
       }}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={titleText}

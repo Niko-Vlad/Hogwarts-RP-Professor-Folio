@@ -71,3 +71,21 @@ test('reject unsupported formats and malformed lesson containers', () => {
     assert.equal(parseBackupJson(raw).ok, false, raw);
   }
 });
+
+test('logbook restore validates fields needed by Markdown and CSV exports', () => {
+  const entry = {
+    id: 'session', lessonId: 'lesson', lessonTitle: 'Charms', subjectId: 'charms',
+    subjectName: 'Charms', yearLabel: 'Years 1–2', taughtAt: '2026-12-25T12:00:00Z', notes: 'Class notes',
+  };
+  assert.equal(parseBackupJson(JSON.stringify({ version: 1, classLogbook: [entry] })).ok, true);
+  for (const overrides of [{ notes: null }, { taughtAt: 'invalid date' }, { subjectName: 42 }]) {
+    assert.equal(parseBackupJson(JSON.stringify({ version: 1, classLogbook: [{ ...entry, ...overrides }] })).ok, false);
+  }
+});
+
+test('roster restore rejects negative and fractional call counts', () => {
+  for (const count of [-1, 0.5, '2']) {
+    assert.equal(parseBackupJson(JSON.stringify({ version: 1, classRoster: [{ id: 'student', name: 'Test', calledCount: count }] })).ok, false);
+  }
+  assert.equal(parseBackupJson('{"version":1,"classRoster":[{"id":"student","name":"Test","calledCount":0}]}').ok, true);
+});

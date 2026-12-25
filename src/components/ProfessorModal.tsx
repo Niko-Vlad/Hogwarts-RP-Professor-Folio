@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEffect, useRef, useState } from 'react';
 import {
   Download,
@@ -101,6 +102,7 @@ export function ProfessorModal({
   onRestoreAllDefaultLessons,
   onClose,
 }: ProfessorModalProps) {
+  const dialogRef = useDialogFocus(isOpen);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isElectron = isElectronDesktop();
@@ -127,6 +129,7 @@ export function ProfessorModal({
     <div
       className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Settings, Shortcuts and Backups"

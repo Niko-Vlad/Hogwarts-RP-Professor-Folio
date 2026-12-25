@@ -54,7 +54,7 @@ export function parseBackupJson(
     if (typeof obj.candlesEnabled === 'boolean') result.candlesEnabled = obj.candlesEnabled;
     if (typeof obj.wandTrailEnabled === 'boolean') result.wandTrailEnabled = obj.wandTrailEnabled;
     if (typeof obj.sfxEnabled === 'boolean') result.sfxEnabled = obj.sfxEnabled;
-    if (typeof obj.updatedAt === 'number') result.updatedAt = obj.updatedAt;
+    if (typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)) result.updatedAt = obj.updatedAt;
     if (Array.isArray(obj.taughtIds)) {
       result.taughtIds = obj.taughtIds.filter((x): x is string => typeof x === 'string');
     }
@@ -109,16 +109,16 @@ export function parseBackupJson(
           typeof (m as { command?: unknown }).command === 'string'
       );
     }
-    if (Array.isArray(obj.classLogbook)) {
-      result.classLogbook = obj.classLogbook.filter(
-        (e): e is ClassLogEntry =>
-          !!e &&
-          typeof e === 'object' &&
-          typeof (e as { id?: unknown }).id === 'string' &&
-          typeof (e as { lessonId?: unknown }).lessonId === 'string' &&
-          typeof (e as { lessonTitle?: unknown }).lessonTitle === 'string' &&
-          typeof (e as { taughtAt?: unknown }).taughtAt === 'string'
-      );
+    if ('classLogbook' in obj) {
+      const validEntry = (entry: unknown): entry is ClassLogEntry =>
+        isRecord(entry) && isSubjectId(entry.subjectId) &&
+        ['id', 'lessonId', 'lessonTitle', 'subjectName', 'yearLabel', 'taughtAt', 'notes'].every(
+          (key) => typeof entry[key] === 'string'
+        ) && Number.isFinite(Date.parse(entry.taughtAt as string));
+      if (!Array.isArray(obj.classLogbook) || !obj.classLogbook.every(validEntry)) {
+        return { ok: false, error: 'Backup contains an invalid logbook entry. Nothing was restored.' };
+      }
+      result.classLogbook = obj.classLogbook;
     }
     if (obj.readingFontSize === 'sm' || obj.readingFontSize === 'md' || obj.readingFontSize === 'lg') {
       result.readingFontSize = obj.readingFontSize;
@@ -163,15 +163,14 @@ export function parseBackupJson(
     if (Array.isArray(obj.recentLessonIds)) {
       result.recentLessonIds = obj.recentLessonIds.filter((x): x is string => typeof x === 'string').slice(0, 12);
     }
-    if (Array.isArray(obj.classRoster)) {
-      result.classRoster = obj.classRoster.filter(
-        (r): r is RosterStudent =>
-          !!r &&
-          typeof r === 'object' &&
-          typeof (r as { id?: unknown }).id === 'string' &&
-          typeof (r as { name?: unknown }).name === 'string' &&
-          typeof (r as { calledCount?: unknown }).calledCount === 'number'
-      );
+    if ('classRoster' in obj) {
+      const validStudent = (student: unknown): student is RosterStudent =>
+        isRecord(student) && typeof student.id === 'string' && typeof student.name === 'string' &&
+        typeof student.calledCount === 'number' && Number.isSafeInteger(student.calledCount) && student.calledCount >= 0;
+      if (!Array.isArray(obj.classRoster) || !obj.classRoster.every(validStudent)) {
+        return { ok: false, error: 'Backup contains an invalid roster entry. Nothing was restored.' };
+      }
+      result.classRoster = obj.classRoster;
     }
 
     return { ok: true, data: result };

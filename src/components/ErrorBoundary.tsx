@@ -130,8 +130,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             Your Folio encountered an unexpected spell misfire
           </h1>
           <p style={{ margin: '0 0 16px', fontSize: '14px', lineHeight: 1.55, color: '#bdb5a8' }}>
-            Your saved lessons, custom edits, notes, and logbook remain safely preserved on disk.
-            Reloading usually clears the glitch right away.
+            Download an emergency snapshot before reloading to preserve any changes still in browser storage.
+            Your existing disk files are kept separately.
           </p>
 
           {this.state.errorMessage && (

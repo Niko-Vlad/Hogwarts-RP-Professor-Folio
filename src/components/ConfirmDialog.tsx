@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { AlertTriangle, X } from 'lucide-react';
 
 interface ConfirmDialogProps {
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const dialogRef = useDialogFocus(isOpen);
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -41,6 +43,7 @@ export function ConfirmDialog({
       className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onCancel}
       role="alertdialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label={title}
     >

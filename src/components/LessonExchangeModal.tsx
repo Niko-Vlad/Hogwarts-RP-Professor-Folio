@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -71,6 +72,7 @@ export function LessonExchangeModal({
   onNotify,
   onClose,
 }: LessonExchangeModalProps) {
+  const dialogRef = useDialogFocus(isOpen);
   const [tab, setTab] = useState<'export' | 'import'>(initialTab);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [searchText, setSearchText] = useState('');
@@ -342,6 +344,7 @@ export function LessonExchangeModal({
     <div
       className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Share and Exchange Lessons"

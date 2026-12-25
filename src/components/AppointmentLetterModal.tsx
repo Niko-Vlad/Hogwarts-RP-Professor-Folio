@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Check, Moon, Sun, X } from 'lucide-react';
 import { HOGWARTS_CREST_FILE, HOUSE_THEMES, HOUSE_THEME_ORDER, getCrestUrl } from '../data/themes';
 import type {
@@ -49,6 +50,7 @@ export function AppointmentLetterModal({
   onComplete,
   onClose,
 }: AppointmentLetterModalProps) {
+  const dialogRef = useDialogFocus(isOpen);
   if (!isOpen) return null;
 
   const previewLine = formatEmoteForChat(
@@ -61,6 +63,7 @@ export function AppointmentLetterModal({
     <div
       className="no-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Hogwarts Faculty Appointment Letter"

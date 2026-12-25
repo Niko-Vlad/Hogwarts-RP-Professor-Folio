@@ -1,3 +1,4 @@
+import { isEditableTarget } from './utils/keyboard';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CURRICULUM, ALL_LESSONS, YEAR_LABELS } from './data';
 import { HOUSE_THEMES, normalizeHouseTheme } from './data/themes';
@@ -841,6 +842,8 @@ export default function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (isEditableTarget(e.target) && e.key !== 'Escape') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (miniMode) return;
@@ -915,14 +918,7 @@ export default function App() {
 
       if (anyModalOpen) return;
 
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
-      if (isTyping) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if ((e.key === '/' && !miniMode) || (e.key === '?' && !miniMode && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();

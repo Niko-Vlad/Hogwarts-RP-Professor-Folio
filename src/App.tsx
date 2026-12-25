@@ -538,10 +538,23 @@ export default function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flushNow();
     };
-    window.addEventListener('beforeunload', flushNow);
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!diskHydrated || !diskSyncAvailable || !latestPayloadRef.current) return;
+      const desktop = getDesktopBridge();
+      if (desktop) {
+        // Complete the write before Electron tears down its local HTTP server.
+        if (!desktop.flushBeforeClose(latestPayloadRef.current)) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      } else {
+        flushNow();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('beforeunload', flushNow);
+      window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [diskHydrated, diskSyncAvailable]);

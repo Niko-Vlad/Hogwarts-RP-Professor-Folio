@@ -2,6 +2,7 @@ const {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   screen,
@@ -10,10 +11,13 @@ const {
 const fs = require('fs');
 const path = require('path');
 const { startLocalServer } = require('./local-server.cjs');
+const { writeJsonAtomicallyWithBackup } = require('./data-store.cjs');
+const { isSameOrigin, isTrustedDesktopEvent, getExternalWebUrl } = require('./desktop-security.cjs');
 
 let server = null;
 let mainWindow = null;
 let savedNormalBounds = null;
+let wasMaximized = false;
 let isMiniMode = false;
 let resolvedDataFilePath = null;
 
@@ -84,7 +88,34 @@ function applyGlobalHotkeys(enabled) {
 }
 
 function registerDesktopIpc() {
-  ipcMain.on('desktop:set-titlebar-surface', (_event, mode) => {
+  const trusted = (event) => isTrustedDesktopEvent(event, mainWindow,
+    server ? `http://127.0.0.1:${server.address().port}` : '');
+  const handle = (channel, handler) => ipcMain.handle(channel, (event, ...args) => {
+    if (!trusted(event)) throw new Error('Untrusted desktop request.');
+    return handler(event, ...args);
+  });
+
+  ipcMain.on('desktop:flush-before-close', (event, payload) => {
+    event.returnValue = false;
+    if (!trusted(event) || !resolvedDataFilePath) return;
+    try {
+      if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 10 * 1024 * 1024) {
+        throw new Error('Folio data exceeds the automatic save size limit. Export a backup instead.');
+      }
+      writeJsonAtomicallyWithBackup(resolvedDataFilePath, payload);
+      event.returnValue = true;
+    } catch {
+      const choice = dialog.showMessageBoxSync(mainWindow, {
+        type: 'warning', title: 'Folio could not save your latest changes',
+        message: 'Keep Folio open and export a backup in Settings before closing.',
+        buttons: ['Keep Folio Open', 'Close Without Saving'], defaultId: 0, cancelId: 0,
+      });
+      event.returnValue = choice === 1;
+    }
+  });
+
+  ipcMain.on('desktop:set-titlebar-surface', (event, mode) => {
+    if (!trusted(event)) return;
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
@@ -95,12 +126,13 @@ function registerDesktopIpc() {
     }
   });
 
-  ipcMain.handle('desktop:set-mini-mode', (_event, enabled) => {
+  handle('desktop:set-mini-mode', (_event, enabled) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const wantMini = Boolean(enabled);
     if (wantMini === isMiniMode) return isMiniMode;
 
     if (wantMini) {
+      wasMaximized = mainWindow.isMaximized();
       if (mainWindow.isMaximized()) mainWindow.unmaximize();
       savedNormalBounds = mainWindow.getBounds();
       mainWindow.setMinimumSize(320, 460);
@@ -138,15 +170,16 @@ function registerDesktopIpc() {
         mainWindow.center();
       }
       isMiniMode = false;
+      if (wasMaximized) mainWindow.maximize();
     }
     return isMiniMode;
   });
 
-  ipcMain.handle('desktop:set-global-hotkeys', (_event, enabled) => {
+  handle('desktop:set-global-hotkeys', (_event, enabled) => {
     return applyGlobalHotkeys(Boolean(enabled));
   });
 
-  ipcMain.handle('desktop:write-clipboard', (_event, text) => {
+  handle('desktop:write-clipboard', (_event, text) => {
     try {
       clipboard.writeText(String(text ?? ''));
       return true;
@@ -155,11 +188,11 @@ function registerDesktopIpc() {
     }
   });
 
-  ipcMain.handle('desktop:get-data-path', () => {
+  handle('desktop:get-data-path', () => {
     return resolvedDataFilePath || '';
   });
 
-  ipcMain.handle('desktop:open-data-folder', async () => {
+  handle('desktop:open-data-folder', async () => {
     if (!resolvedDataFilePath) return false;
     try {
       if (fs.existsSync(resolvedDataFilePath)) {
@@ -175,6 +208,7 @@ function registerDesktopIpc() {
 }
 
 function createWindow(port) {
+  const appOrigin = `http://127.0.0.1:${port}`;
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   const win = new BrowserWindow({
     width: 1400,
@@ -198,26 +232,17 @@ function createWindow(port) {
   win.setMenuBarVisibility(false);
 
   const openExternalSafe = (rawUrl) => {
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        shell.openExternal(parsed.toString());
-      }
-    } catch {
-      // Ignore malformed or disallowed protocol URLs
-    }
+    const url = getExternalWebUrl(rawUrl);
+    if (url) void shell.openExternal(url).catch(() => {});
   };
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:')) {
-      return { action: 'allow' };
-    }
-    openExternalSafe(url);
+    if (!isSameOrigin(url, appOrigin)) openExternalSafe(url);
     return { action: 'deny' };
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`http://127.0.0.1:${port}`)) {
+    if (!isSameOrigin(url, appOrigin)) {
       event.preventDefault();
       openExternalSafe(url);
     }

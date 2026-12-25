@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('hogwartsDesktop', {
   writeClipboard: (text) => ipcRenderer.invoke('desktop:write-clipboard', String(text ?? '')),
   getDataPath: () => ipcRenderer.invoke('desktop:get-data-path'),
   openDataFolder: () => ipcRenderer.invoke('desktop:open-data-folder'),
+  flushBeforeClose: (payload) => ipcRenderer.sendSync('desktop:flush-before-close', payload),
   onHotkey: (handler) => {
     const listener = (_event, action) => handler(action);
     ipcRenderer.on('desktop:hotkey', listener);

@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  push:
+    branches: [feat/linux-appimage]
 
 permissions:
   contents: read

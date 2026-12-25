@@ -1,0 +1,39 @@
+name: Linux AppImage
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run validate
+      - run: npm run build:linux
+      - name: Test the extracted AppImage with an isolated XDG profile
+        run: |
+          set -eu
+          chmod +x release/*.AppImage
+          release/*.AppImage --appimage-extract > /dev/null
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          xvfb-run -a node scripts/smoke-linux.mjs
+          cd release
+          sha256sum *.AppImage > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Linux-x64
+          path: |
+            release/*.AppImage
+            release/SHA256SUMS-linux.txt
+          if-no-files-found: error

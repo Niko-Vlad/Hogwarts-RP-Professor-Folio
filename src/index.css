@@ -369,7 +369,7 @@ body[data-reading-width="wide"] { --folio-max-width: 940px; }
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
-body[data-electron="true"] .electron-titlebar-pad {
+body[data-electron="true"]:not([data-platform="linux"]) .electron-titlebar-pad {
   padding-right: 146px;
 }
 

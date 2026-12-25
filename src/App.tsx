@@ -312,6 +312,7 @@ export default function App() {
 
   // Sync body attributes for House, Surface, Typography & Electron Desktop
   useEffect(() => {
+    document.body.dataset.platform = getDesktopBridge()?.platform ?? 'web';
     document.body.setAttribute('data-electron', isElectronDesktop() ? 'true' : 'false');
   }, []);
 

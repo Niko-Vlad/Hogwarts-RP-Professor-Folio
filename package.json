@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "validate": "node scripts/validate-curriculum.mjs",
     "desktop:dev": "npm run build && electron .",
+    "build:linux": "npm run build && electron-builder --linux AppImage --x64 --publish never",
     "build:exe": "npm run build && electron-builder --win portable"
   },
   "dependencies": {
@@ -47,6 +48,13 @@
       "build/icon.png",
       "package.json"
     ],
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Education",
+      "executableName": "hogwarts-folio",
+      "icon": "build/icon.png",
+      "artifactName": "Hogwarts-Folio-${version}-${arch}.${ext}"
+    },
     "win": {
       "target": [
         {

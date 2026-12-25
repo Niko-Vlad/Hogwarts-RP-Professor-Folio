@@ -56,6 +56,23 @@ Each lesson unfolds across four illuminated Roman-numeral phases with brass fili
 
 ---
 
+## Linux desktop (x86-64)
+
+On Linux with Node.js 22 and npm, run the following commands in a checkout.
+
+~~~sh
+npm ci --legacy-peer-deps
+npm run build:linux
+chmod +x release/*.AppImage
+./release/Hogwarts-Folio-*-x64.AppImage
+~~~
+
+The AppImage needs FUSE 2. On a system without FUSE, run the same AppImage with --appimage-extract-and-run. For development, use npm run desktop:dev. Run Folio as your normal desktop user.
+
+Profiles and the recovery copy live in Electron’s user data folder under XDG_CONFIG_HOME (usually ~/.config). Use Settings → Open Folder to find the exact location. To transfer from Windows, export a JSON backup and restore it in Settings. Global shortcuts and always-on-top behavior depend on your desktop and Wayland compositor.
+
+The Linux workflow builds an AppImage and checksum as workflow artifacts. It tests two launches under Xvfb with an isolated profile.
+
 ## Keyboard Shortcuts
 
 | Key | Action |

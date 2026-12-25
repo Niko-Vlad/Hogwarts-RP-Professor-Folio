@@ -9,7 +9,8 @@ const backup = { exports: {} };
 new Function('module', source)(backup);
 const restore = (data) => backup.exports.parseBackupJson(JSON.stringify({ version: 1, ...data }));
 const student = { id: 'a', name: 'Ada', calledCount: 0 };
-const entry = { id: 'session', lessonId: 'lesson', lessonTitle: 'Test', taughtAt: '2026-12-01T12:00:00Z' };
+const entry = { id: 'session', lessonId: 'lesson', lessonTitle: 'Test', subjectId: 'charms',
+  subjectName: 'Charms', yearLabel: 'Years 1–2', notes: '', taughtAt: '2026-12-01T12:00:00Z' };
 const record = { studentId: 'a', name: 'Ada', status: 'present' };
 
 test('legacy rosters and logs retain unmarked status', () => {

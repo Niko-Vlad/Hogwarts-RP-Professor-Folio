@@ -1,3 +1,5 @@
+import { useVisualEffectsActive } from '../hooks/useVisualEffectsActive';
+import { createAnimationLoop } from '../utils/animationLoop';
 import { useEffect, useRef } from 'react';
 
 interface WandTrailProps {
@@ -18,17 +20,17 @@ interface Spark {
 const COLORS = ['#ebd089', '#fff4cc', '#d4a024', '#fbbf24'];
 
 export function WandTrail({ enabled }: WandTrailProps) {
+  const animationActive = useVisualEffectsActive(enabled);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!animationActive) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const sparks: Spark[] = [];
-    let animId = 0;
     let lastSpawn = 0;
 
     const resize = () => {
@@ -50,6 +52,7 @@ export function WandTrail({ enabled }: WandTrailProps) {
         });
       }
       if (sparks.length > 140) sparks.splice(0, sparks.length - 140);
+      loop.start();
     };
 
     const onMouseMove = (e: MouseEvent) => {
@@ -80,22 +83,23 @@ export function WandTrail({ enabled }: WandTrailProps) {
         if (s.life >= s.maxLife) sparks.splice(i, 1);
       }
       ctx.globalAlpha = 1;
-      animId = window.requestAnimationFrame(tick);
+      return sparks.length > 0;
     };
 
+    const loop = createAnimationLoop(tick);
     resize();
     window.addEventListener('resize', resize);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('click', onClick);
-    animId = window.requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('click', onClick);
-      window.cancelAnimationFrame(animId);
+      loop.stop();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
-  }, [enabled]);
+  }, [animationActive]);
 
   if (!enabled) return null;
 

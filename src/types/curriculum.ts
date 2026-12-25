@@ -196,6 +196,7 @@ export interface FolioBackupPayload {
   lastSubjectId?: SubjectId;
   lastYearKey?: YearBandKey;
   lastTopicId?: string;
+  presentationProgress?: { lessonId: string; cueKey: string } | null;
   recentLessonIds?: string[];
   classRoster?: RosterStudent[];
   updatedAt?: number;

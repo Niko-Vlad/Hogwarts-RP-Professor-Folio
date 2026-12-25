@@ -226,6 +226,9 @@ export default function App() {
     'clr_hogwarts_beats_v1',
     {}
   );
+  const [presentationProgress, setPresentationProgress] = useLocalStorage<FolioBackupPayload['presentationProgress']>(
+    'clr_hogwarts_presentation_v1', null
+  );
   const [copiedCommands, setCopiedCommands] = useState<Record<string, boolean>>({});
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -397,6 +400,7 @@ export default function App() {
           if (typeof d.globalHotkeysEnabled === 'boolean') setGlobalHotkeysEnabled(d.globalHotkeysEnabled);
           if (d.lastSubjectId) setSubjectId(d.lastSubjectId);
           if (d.lastYearKey) setYearKey(d.lastYearKey);
+          setPresentationProgress(d.presentationProgress ?? null);
           if (typeof d.lastTopicId === 'string') setTopicId(d.lastTopicId);
           if (Array.isArray(d.recentLessonIds)) setRecentLessonIds(d.recentLessonIds);
           if (Array.isArray(d.classRoster)) setClassRoster(d.classRoster);
@@ -485,6 +489,7 @@ export default function App() {
       lastSubjectId: subjectId,
       lastYearKey: yearKey,
       lastTopicId: topicId,
+      presentationProgress,
       recentLessonIds,
       classRoster,
     }),
@@ -519,6 +524,7 @@ export default function App() {
       subjectId,
       yearKey,
       topicId,
+      presentationProgress,
       recentLessonIds,
       classRoster,
     ]
@@ -1177,6 +1183,7 @@ export default function App() {
   const handleIncrementTaught = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!activeLesson) return;
     const id = activeLesson.id;
+    if (presentationProgress?.lessonId === id) setPresentationProgress(null);
     const nextCount = (taughtCounts[id] ?? 0) + 1;
     setTaughtCounts((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
     soundEngine.playSfx('waxSeal', sfxEnabled);
@@ -1544,6 +1551,7 @@ export default function App() {
       if (d.globalHotkeysEnabled !== undefined) setGlobalHotkeysEnabled(d.globalHotkeysEnabled);
       if (d.lastSubjectId) setSubjectId(d.lastSubjectId);
       if (d.lastYearKey) setYearKey(d.lastYearKey);
+      setPresentationProgress(d.presentationProgress ?? null);
       if (d.lastTopicId) setTopicId(d.lastTopicId);
       if (d.recentLessonIds) setRecentLessonIds(d.recentLessonIds);
       if (d.classRoster) setClassRoster(d.classRoster);
@@ -2518,8 +2526,11 @@ export default function App() {
         onClose={() => setCommandPaletteOpen(false)}
       />
 
-      {activeLesson && (
+      {activeLesson && teleprompterOpen && (
         <TeleprompterModal
+          key={activeLesson.id}
+          savedCueKey={presentationProgress?.lessonId === activeLesson.id ? presentationProgress.cueKey : undefined}
+          onSaveCue={(cueKey) => setPresentationProgress(cueKey ? { lessonId: activeLesson.id, cueKey } : null)}
           isOpen={teleprompterOpen}
           lesson={activeLesson}
           copiedCommands={activeCopiedMap}

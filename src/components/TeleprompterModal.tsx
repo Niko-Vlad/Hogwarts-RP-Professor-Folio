@@ -12,6 +12,8 @@ import type { ChatFormatStyle, FlattenedLesson, RosterStudent } from '../types/c
 import { formatChatPreview, formatEmoteForChat } from '../utils/chatFormat';
 
 interface TeleprompterModalProps {
+  savedCueKey?: string;
+  onSaveCue: (cueKey: string | null) => void;
   isOpen: boolean;
   lesson: FlattenedLesson;
   copiedCommands: Record<string, boolean>;
@@ -181,6 +183,8 @@ function buildCueSlides(lesson: FlattenedLesson): CueSlide[] {
 
 export function TeleprompterModal({
   isOpen,
+  savedCueKey,
+  onSaveCue,
   lesson,
   copiedCommands,
   professorName,
@@ -195,39 +199,51 @@ export function TeleprompterModal({
   onClose,
 }: TeleprompterModalProps) {
   const cues = useMemo(() => buildCueSlides(lesson), [lesson]);
-  const [cueIndex, setCueIndex] = useState(0);
+  const [cueIndex, setIndex] = useState(() => {
+    const saved = cues.findIndex((cue) => cue.key === savedCueKey);
+    if (saved >= 0) return saved;
+    const firstUnsent = cues.findIndex((cue) => cue.kind === 'me' && !copiedCommands[cue.text]);
+    return Math.max(0, firstUnsent);
+  });
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const firstUnsent = cues.findIndex((c) => c.kind === 'me' && !copiedCommands[c.text]);
-    setCueIndex(firstUnsent >= 0 ? firstUnsent : 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, lesson.id]);
+  function goToCue(index: number) {
+    const next = Math.max(0, Math.min(cues.length - 1, index));
+    setIndex(next);
+    onSaveCue(cues[next]?.key ?? null);
+  }
+
+  function finish() {
+    onSaveCue(null);
+    onClose();
+  }
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof Element && e.target.closest('button') && ['Enter', ' '].includes(e.key)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
       } else if (e.key === 'ArrowRight' || e.key === ' ') {
         e.preventDefault();
-        setCueIndex((i) => Math.min(cues.length - 1, i + 1));
+        goToCue(cueIndex + 1);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        setCueIndex((i) => Math.max(0, i - 1));
+        goToCue(cueIndex - 1);
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const cur = cues[cueIndex];
         if (cur?.kind === 'me') {
           onCopyCommand(cur.text);
         }
-        setCueIndex((i) => Math.min(cues.length - 1, i + 1));
+        if (cueIndex === cues.length - 1 && cur?.kind !== 'me') finish();
+        else goToCue(cueIndex + 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, cues, cueIndex, onClose, onCopyCommand]);
+  }, [isOpen, cues, cueIndex, onClose, onCopyCommand, onSaveCue]);
 
   if (!isOpen) return null;
 
@@ -396,11 +412,14 @@ export function TeleprompterModal({
             )}
 
             {/* Primary Controls */}
+            <button type="button" className="text-xs underline folio-hover" onClick={() => goToCue(0)}>
+              Start over
+            </button>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
                 disabled={cueIndex === 0}
-                onClick={() => setCueIndex((i) => Math.max(0, i - 1))}
+                onClick={() => goToCue(cueIndex - 1)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border disabled:opacity-35"
                 style={{ borderColor: 'var(--hairline)', color: 'var(--ink)' }}
               >
@@ -408,13 +427,18 @@ export function TeleprompterModal({
                 <span>Previous</span>
               </button>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {current.kind === 'me' && cueIndex === cues.length - 1 && (
+                  <button type="button" className="px-3 py-2 rounded-xl text-xs folio-cta" onClick={finish}>
+                    Finish Presentation
+                  </button>
+                )}
                 {current.kind === 'me' ? (
                   <button
                     type="button"
                     onClick={() => {
                       onCopyCommand(current.text);
-                      if (cueIndex + 1 < cues.length) setCueIndex((i) => i + 1);
+                      if (cueIndex + 1 < cues.length) goToCue(cueIndex + 1);
                     }}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs folio-cta"
                   >
@@ -435,7 +459,7 @@ export function TeleprompterModal({
                     {cueIndex + 1 < cues.length ? (
                       <button
                         type="button"
-                        onClick={() => setCueIndex((i) => i + 1)}
+                        onClick={() => goToCue(cueIndex + 1)}
                         className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs folio-cta"
                       >
                         <span>Next Cue</span>
@@ -444,7 +468,7 @@ export function TeleprompterModal({
                     ) : (
                       <button
                         type="button"
-                        onClick={onClose}
+                        onClick={finish}
                         className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs folio-cta"
                       >
                         <span>Finish Presentation</span>

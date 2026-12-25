@@ -178,6 +178,13 @@ export function parseBackupJson(
       result.lastYearKey = obj.lastYearKey as YearBandKey;
     }
     if (typeof obj.lastTopicId === 'string') result.lastTopicId = obj.lastTopicId;
+    const progress = obj.presentationProgress;
+    if (progress && typeof progress === 'object' && 'lessonId' in progress && 'cueKey' in progress &&
+        typeof progress.lessonId === 'string' && typeof progress.cueKey === 'string') {
+      result.presentationProgress = { lessonId: progress.lessonId, cueKey: progress.cueKey };
+    } else {
+      result.presentationProgress = null;
+    }
     if (Array.isArray(obj.recentLessonIds)) {
       result.recentLessonIds = obj.recentLessonIds.filter((x): x is string => typeof x === 'string').slice(0, 12);
     }

@@ -2,34 +2,22 @@ const {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   screen,
   shell,
 } = require('electron');
 const fs = require('fs');
-const http = require('http');
 const path = require('path');
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-};
+const { startLocalServer } = require('./local-server.cjs');
+const { writeJsonAtomicallyWithBackup } = require('./data-store.cjs');
+const { isSameOrigin, isTrustedDesktopEvent, getExternalWebUrl } = require('./desktop-security.cjs');
 
 let server = null;
 let mainWindow = null;
 let savedNormalBounds = null;
+let wasMaximized = false;
 let isMiniMode = false;
 let resolvedDataFilePath = null;
 
@@ -67,195 +55,6 @@ function resolveDataFilePath() {
   return path.join(userDataDir, 'folio-data.json');
 }
 
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let totalBytes = 0;
-    const maxBytes = 10 * 1024 * 1024;
-    req.on('data', (chunk) => {
-      totalBytes += chunk.length;
-      if (totalBytes > maxBytes) {
-        reject(new Error('Payload too large'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-}
-
-function sendJson(res, statusCode, payload) {
-  const body = JSON.stringify(payload);
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-  });
-  res.end(body);
-}
-
-function atomicWriteJson(targetPath, jsonText) {
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.${process.pid}.tmp`;
-  const fd = fs.openSync(tmpPath, 'w');
-  try {
-    fs.writeFileSync(fd, jsonText, 'utf8');
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-
-  let lastErr = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      fs.renameSync(tmpPath, targetPath);
-      return;
-    } catch (err) {
-      lastErr = err;
-      const code = err && typeof err === 'object' ? err.code : '';
-      if (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES') {
-        const until = Date.now() + 25 * (attempt + 1);
-        while (Date.now() < until) {
-          // brief retry pause for Windows Defender/indexer lock
-        }
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastErr;
-}
-
-function getBackupFilePath(dataFilePath) {
-  return path.join(path.dirname(dataFilePath), 'folio-data.backup.json');
-}
-
-function writeJsonAtomicallyWithBackup(dataFilePath, payload) {
-  const backupPath = getBackupFilePath(dataFilePath);
-  if (fs.existsSync(dataFilePath)) {
-    try {
-      const existingRaw = fs.readFileSync(dataFilePath, 'utf8');
-      JSON.parse(existingRaw);
-      atomicWriteJson(backupPath, existingRaw);
-    } catch {
-      // ignore invalid existing file when rotating backup
-    }
-  }
-  atomicWriteJson(dataFilePath, JSON.stringify(payload, null, 2));
-}
-
-function readJsonWithBackupRecovery(dataFilePath) {
-  const backupPath = getBackupFilePath(dataFilePath);
-  if (fs.existsSync(dataFilePath)) {
-    try {
-      const raw = fs.readFileSync(dataFilePath, 'utf8');
-      const parsed = JSON.parse(raw);
-      return { exists: true, recoveredFromBackup: false, data: parsed, dataPath: dataFilePath };
-    } catch {
-      try {
-        const corruptPath = path.join(
-          path.dirname(dataFilePath),
-          `folio-data.corrupt-${Date.now()}.json`
-        );
-        fs.copyFileSync(dataFilePath, corruptPath);
-      } catch {
-        // best-effort quarantine
-      }
-    }
-  }
-
-  if (fs.existsSync(backupPath)) {
-    try {
-      const backupRaw = fs.readFileSync(backupPath, 'utf8');
-      const parsedBackup = JSON.parse(backupRaw);
-      try {
-        atomicWriteJson(dataFilePath, backupRaw);
-      } catch {
-        // ignore if restore write fails cleanly
-      }
-      return {
-        exists: true,
-        recoveredFromBackup: true,
-        data: parsedBackup,
-        dataPath: dataFilePath,
-      };
-    } catch {
-      // backup unreadable too
-    }
-  }
-
-  return { exists: false, recoveredFromBackup: false, data: null, dataPath: dataFilePath };
-}
-
-function startLocalServer(distDir, dataFilePath) {
-  return new Promise((resolve, reject) => {
-    const srv = http.createServer(async (req, res) => {
-      try {
-        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
-        const pathname = decodeURIComponent(reqUrl.pathname);
-
-        if (pathname === '/api/folio-data') {
-          if (req.method === 'GET') {
-            const loaded = readJsonWithBackupRecovery(dataFilePath);
-            sendJson(res, 200, loaded);
-            return;
-          }
-
-          if (req.method === 'POST') {
-            const rawBody = await readBody(req);
-            const parsed = JSON.parse(rawBody);
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-              sendJson(res, 400, { error: 'Invalid Folio JSON payload' });
-              return;
-            }
-            writeJsonAtomicallyWithBackup(dataFilePath, parsed);
-            sendJson(res, 200, { ok: true });
-            return;
-          }
-
-          res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Method Not Allowed');
-          return;
-        }
-
-        const safeRel = path.normalize(pathname).replace(/^([/\\])+/, '');
-        let targetPath = path.join(distDir, safeRel === '' ? 'index.html' : safeRel);
-
-        const resolvedDist = path.resolve(distDir);
-        const resolvedTarget = path.resolve(targetPath);
-
-        if (
-          resolvedTarget !== resolvedDist &&
-          !resolvedTarget.startsWith(resolvedDist + path.sep)
-        ) {
-          res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-          res.end('Forbidden');
-          return;
-        }
-
-        if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
-          targetPath = path.join(distDir, 'index.html');
-        }
-
-        const ext = path.extname(targetPath).toLowerCase();
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        const data = fs.readFileSync(targetPath);
-        res.writeHead(200, { 'Content-Type': contentType });
-        res.end(data);
-      } catch (err) {
-        sendJson(res, 500, { error: err instanceof Error ? err.message : 'Server error' });
-      }
-    });
-
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address();
-      resolve({ srv, port: typeof addr === 'object' && addr ? addr.port : 0 });
-    });
-  });
-}
-
 function getTitleBarOverlayOptions(mode) {
   if (mode === 'parchment') {
     return { color: '#f5efe2', symbolColor: '#1b1510', height: 52 };
@@ -289,7 +88,37 @@ function applyGlobalHotkeys(enabled) {
 }
 
 function registerDesktopIpc() {
-  ipcMain.on('desktop:set-titlebar-surface', (_event, mode) => {
+  const trusted = (event) => isTrustedDesktopEvent(event, mainWindow,
+    server ? `http://127.0.0.1:${server.address().port}` : '');
+  const handle = (channel, handler) => ipcMain.handle(channel, (event, ...args) => {
+    if (!trusted(event)) throw new Error('Untrusted desktop request.');
+    return handler(event, ...args);
+  });
+
+  ipcMain.on('desktop:flush-before-close', (event, payload) => {
+    // Electron sends the synchronous reply on the first assignment.
+    if (!trusted(event) || !resolvedDataFilePath) {
+      event.returnValue = false;
+      return;
+    }
+    try {
+      if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 10 * 1024 * 1024) {
+        throw new Error('Folio data exceeds the automatic save size limit. Export a backup instead.');
+      }
+      writeJsonAtomicallyWithBackup(resolvedDataFilePath, payload);
+      event.returnValue = true;
+    } catch {
+      const choice = dialog.showMessageBoxSync(mainWindow, {
+        type: 'warning', title: 'Folio could not save your latest changes',
+        message: 'Keep Folio open and export a backup in Settings before closing.',
+        buttons: ['Keep Folio Open', 'Close Without Saving'], defaultId: 0, cancelId: 0,
+      });
+      event.returnValue = choice === 1;
+    }
+  });
+
+  ipcMain.on('desktop:set-titlebar-surface', (event, mode) => {
+    if (!trusted(event)) return;
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
       if (typeof mainWindow.setTitleBarOverlay === 'function') {
@@ -300,12 +129,13 @@ function registerDesktopIpc() {
     }
   });
 
-  ipcMain.handle('desktop:set-mini-mode', (_event, enabled) => {
+  handle('desktop:set-mini-mode', (_event, enabled) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const wantMini = Boolean(enabled);
     if (wantMini === isMiniMode) return isMiniMode;
 
     if (wantMini) {
+      wasMaximized = mainWindow.isMaximized();
       if (mainWindow.isMaximized()) mainWindow.unmaximize();
       savedNormalBounds = mainWindow.getBounds();
       mainWindow.setMinimumSize(320, 460);
@@ -343,15 +173,16 @@ function registerDesktopIpc() {
         mainWindow.center();
       }
       isMiniMode = false;
+      if (wasMaximized) mainWindow.maximize();
     }
     return isMiniMode;
   });
 
-  ipcMain.handle('desktop:set-global-hotkeys', (_event, enabled) => {
+  handle('desktop:set-global-hotkeys', (_event, enabled) => {
     return applyGlobalHotkeys(Boolean(enabled));
   });
 
-  ipcMain.handle('desktop:write-clipboard', (_event, text) => {
+  handle('desktop:write-clipboard', (_event, text) => {
     try {
       clipboard.writeText(String(text ?? ''));
       return true;
@@ -360,11 +191,11 @@ function registerDesktopIpc() {
     }
   });
 
-  ipcMain.handle('desktop:get-data-path', () => {
+  handle('desktop:get-data-path', () => {
     return resolvedDataFilePath || '';
   });
 
-  ipcMain.handle('desktop:open-data-folder', async () => {
+  handle('desktop:open-data-folder', async () => {
     if (!resolvedDataFilePath) return false;
     try {
       if (fs.existsSync(resolvedDataFilePath)) {
@@ -380,6 +211,7 @@ function registerDesktopIpc() {
 }
 
 function createWindow(port) {
+  const appOrigin = `http://127.0.0.1:${port}`;
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   const win = new BrowserWindow({
     width: 1400,
@@ -403,26 +235,17 @@ function createWindow(port) {
   win.setMenuBarVisibility(false);
 
   const openExternalSafe = (rawUrl) => {
-    try {
-      const parsed = new URL(rawUrl);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        shell.openExternal(parsed.toString());
-      }
-    } catch {
-      // Ignore malformed or disallowed protocol URLs
-    }
+    const url = getExternalWebUrl(rawUrl);
+    if (url) void shell.openExternal(url).catch(() => {});
   };
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:')) {
-      return { action: 'allow' };
-    }
-    openExternalSafe(url);
+    if (!isSameOrigin(url, appOrigin)) openExternalSafe(url);
     return { action: 'deny' };
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`http://127.0.0.1:${port}`)) {
+    if (!isSameOrigin(url, appOrigin)) {
       event.preventDefault();
       openExternalSafe(url);
     }

@@ -1,3 +1,4 @@
+import { isEditableTarget } from './utils/keyboard';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CURRICULUM, ALL_LESSONS, YEAR_LABELS } from './data';
 import { HOUSE_THEMES, normalizeHouseTheme } from './data/themes';
@@ -281,7 +282,7 @@ export default function App() {
 
   const [masterVolume, setMasterVolume] = useState(0.5);
   const [ambientChannels, setAmbientChannels] = useState<AmbientChannelsMap>(INITIAL_AMBIENT);
-  const [diskSyncStatus, setDiskSyncStatus] = useState<'synced' | 'syncing' | 'browser-only'>('browser-only');
+  const [diskSyncStatus, setDiskSyncStatus] = useState<'synced' | 'syncing' | 'browser-only' | 'error'>('browser-only');
   const [diskSyncAvailable, setDiskSyncAvailable] = useState(false);
   const [diskHydrated, setDiskHydrated] = useState(false);
 
@@ -354,7 +355,8 @@ export default function App() {
         if (!active) return;
         if (!res.available) {
           setDiskSyncAvailable(false);
-          setDiskSyncStatus('browser-only');
+          setDiskSyncStatus(res.error ? 'error' : 'browser-only');
+          if (res.error) showToast(res.error);
           return;
         }
         setDiskSyncAvailable(true);
@@ -537,29 +539,44 @@ export default function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flushNow();
     };
-    window.addEventListener('beforeunload', flushNow);
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!diskHydrated || !diskSyncAvailable || !latestPayloadRef.current) return;
+      const desktop = getDesktopBridge();
+      if (desktop) {
+        // Complete the write before Electron tears down its local HTTP server.
+        if (!desktop.flushBeforeClose(latestPayloadRef.current)) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      } else {
+        flushNow();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('beforeunload', flushNow);
+      window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [diskHydrated, diskSyncAvailable]);
 
-  // Debounced auto-save to disk (folio-data.json) after hydration
+  // Debounced auto-save. Ignore results belonging to an older render/payload.
   useEffect(() => {
     if (!diskHydrated || !diskSyncAvailable) return;
+    let active = true;
     setDiskSyncStatus('syncing');
     const handle = window.setTimeout(() => {
-      saveFolioDataToDisk(currentPayload)
-        .then((ok) => {
-          setDiskSyncStatus(ok ? 'synced' : 'browser-only');
-        })
-        .catch(() => {
-          setDiskSyncStatus('browser-only');
-        });
+      void saveFolioDataToDisk(currentPayload).then((ok) => {
+        if (!active) return;
+        setDiskSyncStatus(ok ? 'synced' : 'error');
+        if (!ok) showToast('Disk save failed. Export a backup in Settings before closing.');
+      });
     }, 450);
-    return () => window.clearTimeout(handle);
-  }, [diskHydrated, diskSyncAvailable, currentPayload]);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [diskHydrated, diskSyncAvailable, currentPayload, showToast]);
 
   // Sync Electron Global System Hotkeys
   useEffect(() => {
@@ -825,6 +842,8 @@ export default function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (isEditableTarget(e.target) && e.key !== 'Escape') return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (miniMode) return;
@@ -899,14 +918,7 @@ export default function App() {
 
       if (anyModalOpen) return;
 
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
-      if (isTyping) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if ((e.key === '/' && !miniMode) || (e.key === '?' && !miniMode && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();

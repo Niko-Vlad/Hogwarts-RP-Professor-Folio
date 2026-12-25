@@ -1,3 +1,4 @@
+import { isRecord, isSubjectId, isValidLessonStructure } from './lessonValidation';
 import { normalizeHouseTheme } from '../data/themes';
 import type {
   ClassLogEntry,
@@ -53,7 +54,7 @@ export function parseBackupJson(
     if (typeof obj.candlesEnabled === 'boolean') result.candlesEnabled = obj.candlesEnabled;
     if (typeof obj.wandTrailEnabled === 'boolean') result.wandTrailEnabled = obj.wandTrailEnabled;
     if (typeof obj.sfxEnabled === 'boolean') result.sfxEnabled = obj.sfxEnabled;
-    if (typeof obj.updatedAt === 'number') result.updatedAt = obj.updatedAt;
+    if (typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)) result.updatedAt = obj.updatedAt;
     if (Array.isArray(obj.taughtIds)) {
       result.taughtIds = obj.taughtIds.filter((x): x is string => typeof x === 'string');
     }
@@ -79,40 +80,21 @@ export function parseBackupJson(
       }
       result.marginNotes = cleanNotes;
     }
-    if (Array.isArray(obj.customLessons)) {
-      result.customLessons = obj.customLessons.filter(
-        (c): c is FolioBackupPayload['customLessons'][number] =>
-          !!c &&
-          typeof c === 'object' &&
-          typeof (c as { id?: unknown }).id === 'string' &&
-          typeof (c as { title?: unknown }).title === 'string' &&
-          typeof (c as { subjectId?: unknown }).subjectId === 'string' &&
-          typeof (c as { yearKey?: unknown }).yearKey === 'string' &&
-          typeof (c as { opening?: unknown }).opening === 'object' &&
-          typeof (c as { core?: unknown }).core === 'object' &&
-          typeof (c as { practice?: unknown }).practice === 'object' &&
-          typeof (c as { closing?: unknown }).closing === 'object'
-      );
-    }
-    if (obj.lessonOverrides && typeof obj.lessonOverrides === 'object' && !Array.isArray(obj.lessonOverrides)) {
-      const cleanOverrides: Record<string, LessonOverrideRecord> = {};
-      for (const [k, v] of Object.entries(obj.lessonOverrides as Record<string, unknown>)) {
-        if (
-          v &&
-          typeof v === 'object' &&
-          typeof (v as { id?: unknown }).id === 'string' &&
-          typeof (v as { title?: unknown }).title === 'string' &&
-          typeof (v as { subjectId?: unknown }).subjectId === 'string' &&
-          typeof (v as { yearKey?: unknown }).yearKey === 'string' &&
-          typeof (v as { opening?: unknown }).opening === 'object' &&
-          typeof (v as { core?: unknown }).core === 'object' &&
-          typeof (v as { practice?: unknown }).practice === 'object' &&
-          typeof (v as { closing?: unknown }).closing === 'object'
-        ) {
-          cleanOverrides[k] = v as LessonOverrideRecord;
-        }
+    if ('customLessons' in obj) {
+      if (!Array.isArray(obj.customLessons) || obj.customLessons.some(
+        (lesson) => !isValidLessonStructure(lesson) || typeof lesson.id !== 'string' || !lesson.id.trim()
+      )) {
+        return { ok: false, error: 'Backup contains an invalid custom lesson. Nothing was restored.' };
       }
-      result.lessonOverrides = cleanOverrides;
+      result.customLessons = obj.customLessons as FolioBackupPayload['customLessons'];
+    }
+    if ('lessonOverrides' in obj) {
+      if (!isRecord(obj.lessonOverrides) || Object.entries(obj.lessonOverrides).some(
+        ([id, lesson]) => !isValidLessonStructure(lesson) || lesson.id !== id
+      )) {
+        return { ok: false, error: 'Backup contains an invalid lesson edit. Nothing was restored.' };
+      }
+      result.lessonOverrides = obj.lessonOverrides as Record<string, LessonOverrideRecord>;
     }
     if (Array.isArray(obj.hiddenBuiltinIds)) {
       result.hiddenBuiltinIds = obj.hiddenBuiltinIds.filter((x): x is string => typeof x === 'string');
@@ -127,16 +109,16 @@ export function parseBackupJson(
           typeof (m as { command?: unknown }).command === 'string'
       );
     }
-    if (Array.isArray(obj.classLogbook)) {
-      result.classLogbook = obj.classLogbook.filter(
-        (e): e is ClassLogEntry =>
-          !!e &&
-          typeof e === 'object' &&
-          typeof (e as { id?: unknown }).id === 'string' &&
-          typeof (e as { lessonId?: unknown }).lessonId === 'string' &&
-          typeof (e as { lessonTitle?: unknown }).lessonTitle === 'string' &&
-          typeof (e as { taughtAt?: unknown }).taughtAt === 'string'
-      );
+    if ('classLogbook' in obj) {
+      const validEntry = (entry: unknown): entry is ClassLogEntry =>
+        isRecord(entry) && isSubjectId(entry.subjectId) &&
+        ['id', 'lessonId', 'lessonTitle', 'subjectName', 'yearLabel', 'taughtAt', 'notes'].every(
+          (key) => typeof entry[key] === 'string'
+        ) && Number.isFinite(Date.parse(entry.taughtAt as string));
+      if (!Array.isArray(obj.classLogbook) || !obj.classLogbook.every(validEntry)) {
+        return { ok: false, error: 'Backup contains an invalid logbook entry. Nothing was restored.' };
+      }
+      result.classLogbook = obj.classLogbook;
     }
     if (obj.readingFontSize === 'sm' || obj.readingFontSize === 'md' || obj.readingFontSize === 'lg') {
       result.readingFontSize = obj.readingFontSize;
@@ -161,7 +143,7 @@ export function parseBackupJson(
     }
     if (typeof obj.globalHotkeysEnabled === 'boolean') result.globalHotkeysEnabled = obj.globalHotkeysEnabled;
     if (typeof obj.onboardingCompleted === 'boolean') result.onboardingCompleted = obj.onboardingCompleted;
-    if (typeof obj.primarySubjectId === 'string') result.primarySubjectId = obj.primarySubjectId as SubjectId;
+    if (isSubjectId(obj.primarySubjectId)) result.primarySubjectId = obj.primarySubjectId as SubjectId;
     if (
       obj.chatFormat === 'me' ||
       obj.chatFormat === 'asterisk' ||
@@ -173,7 +155,7 @@ export function parseBackupJson(
       result.chatFormat = obj.chatFormat;
     }
     if (typeof obj.customChatPrefix === 'string') result.customChatPrefix = obj.customChatPrefix;
-    if (typeof obj.lastSubjectId === 'string') result.lastSubjectId = obj.lastSubjectId as SubjectId;
+    if (isSubjectId(obj.lastSubjectId)) result.lastSubjectId = obj.lastSubjectId as SubjectId;
     if (obj.lastYearKey === 'y12' || obj.lastYearKey === 'y34' || obj.lastYearKey === 'y57') {
       result.lastYearKey = obj.lastYearKey as YearBandKey;
     }
@@ -181,15 +163,14 @@ export function parseBackupJson(
     if (Array.isArray(obj.recentLessonIds)) {
       result.recentLessonIds = obj.recentLessonIds.filter((x): x is string => typeof x === 'string').slice(0, 12);
     }
-    if (Array.isArray(obj.classRoster)) {
-      result.classRoster = obj.classRoster.filter(
-        (r): r is RosterStudent =>
-          !!r &&
-          typeof r === 'object' &&
-          typeof (r as { id?: unknown }).id === 'string' &&
-          typeof (r as { name?: unknown }).name === 'string' &&
-          typeof (r as { calledCount?: unknown }).calledCount === 'number'
-      );
+    if ('classRoster' in obj) {
+      const validStudent = (student: unknown): student is RosterStudent =>
+        isRecord(student) && typeof student.id === 'string' && typeof student.name === 'string' &&
+        typeof student.calledCount === 'number' && Number.isSafeInteger(student.calledCount) && student.calledCount >= 0;
+      if (!Array.isArray(obj.classRoster) || !obj.classRoster.every(validStudent)) {
+        return { ok: false, error: 'Backup contains an invalid roster entry. Nothing was restored.' };
+      }
+      result.classRoster = obj.classRoster;
     }
 
     return { ok: true, data: result };

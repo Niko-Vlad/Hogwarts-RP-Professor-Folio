@@ -1,4 +1,4 @@
-import type { SurfaceMode } from '../types/curriculum';
+import type { FolioBackupPayload, SurfaceMode } from '../types/curriculum';
 
 export type DesktopHotkeyAction = 'copy-next-me' | 'copy-top-macro';
 
@@ -11,6 +11,7 @@ export interface HogwartsDesktopAPI {
   writeClipboard: (text: string) => Promise<boolean>;
   getDataPath: () => Promise<string>;
   openDataFolder: () => Promise<boolean>;
+  flushBeforeClose: (payload: FolioBackupPayload) => boolean;
   onHotkey: (handler: (action: DesktopHotkeyAction) => void) => () => void;
 }
 

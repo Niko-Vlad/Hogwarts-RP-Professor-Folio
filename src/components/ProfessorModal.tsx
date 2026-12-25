@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useEffect, useRef, useState } from 'react';
 import {
   Download,
@@ -30,7 +31,7 @@ interface ProfessorModalProps {
   chatFormat: ChatFormatStyle;
   customChatPrefix: string;
   globalHotkeysEnabled: boolean;
-  diskSyncStatus: 'synced' | 'syncing' | 'browser-only';
+  diskSyncStatus: 'synced' | 'syncing' | 'browser-only' | 'error';
   dataPath?: string;
   customCount: number;
   editedCount: number;
@@ -101,6 +102,7 @@ export function ProfessorModal({
   onRestoreAllDefaultLessons,
   onClose,
 }: ProfessorModalProps) {
+  const dialogRef = useDialogFocus(isOpen);
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isElectron = isElectronDesktop();
@@ -127,6 +129,7 @@ export function ProfessorModal({
     <div
       className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Settings, Shortcuts and Backups"
@@ -491,7 +494,9 @@ export function ProfessorModal({
                       ? 'Auto-saved to folio-data.json'
                       : diskSyncStatus === 'syncing'
                         ? 'Saving...'
-                        : 'Browser storage active'}
+                        : diskSyncStatus === 'error'
+                            ? 'Disk save needs attention'
+                            : 'Browser storage active'}
                   </span>
                 </div>
 

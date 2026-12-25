@@ -90,6 +90,7 @@ npm run dev
 | :--- | :--- |
 | `npm run dev` | Start the local Vite development server with `folio-data.json` sync |
 | `npm run validate` | Audit all 12 subjects, 360 built-in 1890 lessons, `/me` rules, twists & macros |
+| `npm test` | Run regression tests for imports, recovery, disk saves, desktop boundaries, search and animation scheduling |
 | `npm run build` | Type-check (`tsc --noEmit`) and build production files into `dist/` |
 | `npm run desktop:dev` | Build `dist/` and launch the Electron desktop window locally |
 | `npm run build:exe` | Build `release/Hogwarts Professors Folio.exe` (Windows x64 portable) |
@@ -102,3 +103,8 @@ npm run dev
 Released under the [MIT License](LICENSE).
 
 **Fan Project Notice:** This is a free, non-commercial, unofficial fan-made utility created for tabletop and roleplay communities. Wizarding World concepts and canon references belong to their respective rights holders.
+
+## Contributors
+
+- [Niko-Vlad](https://github.com/Niko-Vlad) — original project author and maintainer.
+- [Border55-repo](https://github.com/Border55-repo) — import validation, save/recovery protection, desktop hardening, visual performance, keyboard accessibility and regression tests.

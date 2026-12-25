@@ -1,3 +1,4 @@
+import { isValidLessonStructure } from './lessonValidation';
 import type {
   FlattenedLesson,
   FolioBackupPayload,
@@ -13,84 +14,7 @@ import { decodeSharedLesson } from './shareLesson';
 export const PACK_CODE_PREFIX = 'HOGWARTS_FOLIO_PACK_V1:';
 export const MAX_CODE_SHARE_LESSONS = 12;
 
-const VALID_SUBJECTS: SubjectId[] = [
-  'charms',
-  'dada',
-  'potions',
-  'transfiguration',
-  'herbology',
-  'history',
-  'astronomy',
-  'flying',
-  'beasts',
-  'divination',
-  'muggle',
-  'theory',
-];
-
-const VALID_YEARS: YearBandKey[] = ['y12', 'y34', 'y57'];
-
-export function isValidLessonStructure(item: unknown): item is Record<string, unknown> {
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
-  const obj = item as Record<string, unknown>;
-  if (!VALID_SUBJECTS.includes(obj.subjectId as SubjectId)) return false;
-  if (!VALID_YEARS.includes(obj.yearKey as YearBandKey)) return false;
-  if (typeof obj.title !== 'string' || !obj.title.trim()) return false;
-  if (typeof obj.canon !== 'string') return false;
-
-  const opening = obj.opening as Record<string, unknown> | undefined;
-  const core = obj.core as Record<string, unknown> | undefined;
-  const practice = obj.practice as Record<string, unknown> | undefined;
-  const closing = obj.closing as Record<string, unknown> | undefined;
-
-  if (
-    !opening ||
-    typeof opening !== 'object' ||
-    typeof opening.hook !== 'string' ||
-    typeof opening.context !== 'string' ||
-    !opening.warmupPrompt ||
-    typeof opening.warmupPrompt !== 'object' ||
-    !Array.isArray(opening.meCommands)
-  ) {
-    return false;
-  }
-
-  if (
-    !core ||
-    typeof core !== 'object' ||
-    !Array.isArray(core.points) ||
-    !core.pitfall ||
-    typeof core.pitfall !== 'object' ||
-    !Array.isArray(core.meCommands)
-  ) {
-    return false;
-  }
-
-  if (
-    !practice ||
-    typeof practice !== 'object' ||
-    typeof practice.activityTitle !== 'string' ||
-    typeof practice.setup !== 'string' ||
-    !Array.isArray(practice.steps) ||
-    typeof practice.stretchChallenge !== 'string' ||
-    !Array.isArray(practice.meCommands)
-  ) {
-    return false;
-  }
-
-  if (
-    !closing ||
-    typeof closing !== 'object' ||
-    !Array.isArray(closing.reviewQA) ||
-    typeof closing.homework !== 'string' ||
-    typeof closing.takeaway !== 'string' ||
-    !Array.isArray(closing.meCommands)
-  ) {
-    return false;
-  }
-
-  return true;
-}
+export { isValidLessonStructure } from './lessonValidation';
 
 export function buildLessonPack(
   lessons: FlattenedLesson[],
@@ -255,8 +179,15 @@ export function parseLessonExchangeInput(rawText: string): ParsedLessonExchangeR
     const obj = parsed as Record<string, unknown>;
 
     if (obj.kind === 'hogwarts-folio-pack') {
+      if (obj.version !== 1) {
+        return { ok: false, error: 'Unsupported lesson pack version.' };
+      }
       if (!Array.isArray(obj.lessons)) {
         return { ok: false, error: 'Lesson pack is missing a lessons array.' };
+      }
+      const invalidIndex = obj.lessons.findIndex((item) => !isValidLessonStructure(item));
+      if (invalidIndex !== -1) {
+        return { ok: false, error: `Lesson ${invalidIndex + 1} is incomplete or invalid. Nothing was imported.` };
       }
       const validItems = obj.lessons
         .filter((item): item is Record<string, unknown> => isValidLessonStructure(item))

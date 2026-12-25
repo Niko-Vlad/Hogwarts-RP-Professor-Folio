@@ -28,7 +28,7 @@ import {
 import { HOUSE_THEMES, HOUSE_THEME_ORDER } from '../data/themes';
 import { matchSpellsForQuery, type SpellId } from '../data/spellbook';
 import type { FlattenedLesson, HouseTheme, QuickMacro, SurfaceMode } from '../types/curriculum';
-import { getAllMeCommands } from '../utils/exportLesson';
+import { buildLessonSearchIndex, searchLessonIndex } from '../utils/lessonSearch';
 import { emitWandSparks } from '../utils/sparks';
 import { SubjectIcon } from './SubjectIcon';
 
@@ -154,6 +154,7 @@ export function CommandPalette({
   onChangeHouse,
   onClose,
 }: CommandPaletteProps) {
+  const searchIndex = useMemo(() => buildLessonSearchIndex(allLessons), [allLessons]);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -361,36 +362,8 @@ export function CommandPalette({
     const isAccioQuery = q.startsWith('accio ') && q.length > 6;
     const lessonSearchTerm = isAccioQuery ? q.slice(6).trim() : q;
 
-    const scored: { lesson: FlattenedLesson; score: number; meCount: number }[] = [];
     if (lessonSearchTerm) {
-      for (const l of allLessons) {
-        const titleLower = l.title.toLowerCase();
-        const subjLower = l.subjectName.toLowerCase();
-        const meTexts = getAllMeCommands(l).join(' ').toLowerCase();
-        const bodyHay = [
-          l.yearLabel,
-          l.canon,
-          l.opening.hook,
-          l.opening.context,
-          l.core.points.map((p) => `${p.heading} ${p.detail}`).join(' '),
-          l.practice.activityTitle,
-          l.closing.takeaway,
-          meTexts,
-        ]
-          .join(' ')
-          .toLowerCase();
-
-        let score = 0;
-        if (titleLower.includes(lessonSearchTerm)) score += 10;
-        if (titleLower.startsWith(lessonSearchTerm)) score += 6;
-        if (subjLower.includes(lessonSearchTerm)) score += 4;
-        if (bodyHay.includes(lessonSearchTerm)) score += 2;
-        if (score > 0) {
-          scored.push({ lesson: l, score, meCount: getAllMeCommands(l).length });
-        }
-      }
-      scored.sort((a, b) => b.score - a.score);
-      for (const s of scored.slice(0, 12)) {
+      for (const s of searchLessonIndex(searchIndex, lessonSearchTerm)) {
         out.push({
           kind: 'lesson',
           key: `les-${s.lesson.id}`,
@@ -421,7 +394,7 @@ export function CommandPalette({
     }
 
     return out;
-  }, [query, recentLessons, actions, quickMacros, allLessons]);
+  }, [query, recentLessons, actions, quickMacros, searchIndex]);
 
   useEffect(() => {
     setSelectedIndex(0);

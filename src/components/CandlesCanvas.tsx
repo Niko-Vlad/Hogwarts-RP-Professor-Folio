@@ -1,3 +1,5 @@
+import { useVisualEffectsActive } from '../hooks/useVisualEffectsActive';
+import { createAnimationLoop } from '../utils/animationLoop';
 import { useEffect, useRef } from 'react';
 import type { SurfaceMode } from '../types/curriculum';
 
@@ -73,6 +75,7 @@ export function CandlesCanvas({
   candleCommand = null,
   onCandleToast,
 }: CandlesCanvasProps) {
+  const animationActive = useVisualEffectsActive(enabled);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const enabledRef = useRef(enabled);
   const surfaceRef = useRef(surfaceMode);
@@ -105,7 +108,7 @@ export function CandlesCanvas({
 
   // Apply external spell commands to live candle simulation
   useEffect(() => {
-    if (!candleCommand || candleCommand.id === lastCommandIdRef.current) return;
+    if (!animationActive || !candleCommand || candleCommand.id === lastCommandIdRef.current) return;
     lastCommandIdRef.current = candleCommand.id;
     const candles = candlesRef.current;
     const vw = window.innerWidth;
@@ -170,15 +173,15 @@ export function CandlesCanvas({
         c.lit = true;
       });
     }
-  }, [candleCommand]);
+  }, [candleCommand, animationActive]);
 
   useEffect(() => {
+    if (!animationActive) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId = 0;
     let tick = 0;
     let vw = window.innerWidth;
     let vh = window.innerHeight;
@@ -610,22 +613,24 @@ export function CandlesCanvas({
         }
       }
 
-      animId = window.requestAnimationFrame(animate);
     };
 
+    const loop = createAnimationLoop(animate);
     window.addEventListener('resize', buildScene);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('click', onClick);
     buildScene();
-    animate();
+    loop.start();
 
     return () => {
       window.removeEventListener('resize', buildScene);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('click', onClick);
-      window.cancelAnimationFrame(animId);
+      loop.stop();
+      ctx.clearRect(0, 0, vw, vh);
+      puffsRef.current = [];
     };
-  }, []);
+  }, [animationActive]);
 
   return (
     <canvas

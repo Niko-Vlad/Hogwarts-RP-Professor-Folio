@@ -11,3 +11,5 @@
 *.webp binary
 *.exe binary
 *.zip binary
+
+build/linux/* text eol=lf

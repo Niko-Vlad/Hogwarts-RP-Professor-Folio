@@ -8,7 +8,10 @@ on:
 jobs:
   validate-and-build:
     name: Validate Curriculum & Build
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout repository
@@ -25,6 +28,9 @@ jobs:
 
       - name: Validate curriculum dataset
         run: npm run validate
+
+      - name: Test persistence, imports, desktop boundaries and visual scheduling
+        run: npm test
 
       - name: Type-check and build web bundle
         run: npm run build

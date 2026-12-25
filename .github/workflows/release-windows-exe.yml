@@ -34,6 +34,9 @@ jobs:
       - name: Validate curriculum dataset
         run: npm run validate
 
+      - name: Run regression tests
+        run: npm test
+
       - name: Build portable Windows executable
         run: npm run build:exe
         env:

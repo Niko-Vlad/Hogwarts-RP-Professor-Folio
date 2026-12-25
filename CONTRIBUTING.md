@@ -19,12 +19,16 @@ npm run desktop:dev
 
 ## Required Checks Before Opening a Pull Request
 
-Every PR targeting `main` must pass curriculum integrity validation and a strict TypeScript + Vite build:
+Every PR targeting `main` must pass the regression tests, curriculum integrity validation and a strict TypeScript + Vite build:
 
 ```bash
 npm run validate
+npm test
 npm run build
 ```
+
+Tests use disposable synthetic profiles inside `.build-cache/tests/`; they never load your personal Folio data.
+CI runs these checks on Windows and Linux. The committed `.npmrc` keeps `npm ci` consistent with the lockfile's peer dependency settings.
 
 If you modify Electron packaging (`electron/`, `package.json` `build` config, or `build/`), also verify the portable Windows build:
 

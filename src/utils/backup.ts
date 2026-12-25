@@ -182,7 +182,7 @@ export function parseBackupJson(
     if (progress && typeof progress === 'object' && 'lessonId' in progress && 'cueKey' in progress &&
         typeof progress.lessonId === 'string' && typeof progress.cueKey === 'string') {
       result.presentationProgress = { lessonId: progress.lessonId, cueKey: progress.cueKey };
-    } else {
+    } else if ('presentationProgress' in obj) {
       result.presentationProgress = null;
     }
     if (Array.isArray(obj.recentLessonIds)) {

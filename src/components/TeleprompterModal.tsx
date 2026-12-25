@@ -8,6 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { isInteractiveTarget } from '../utils/keyboard';
 import type { ChatFormatStyle, FlattenedLesson, RosterStudent } from '../types/curriculum';
 import { formatChatPreview, formatEmoteForChat } from '../utils/chatFormat';
 
@@ -199,7 +200,7 @@ export function TeleprompterModal({
   onClose,
 }: TeleprompterModalProps) {
   const cues = useMemo(() => buildCueSlides(lesson), [lesson]);
-  const [cueIndex, setIndex] = useState(() => {
+  const [cueIndex, setCueIndex] = useState(() => {
     const saved = cues.findIndex((cue) => cue.key === savedCueKey);
     if (saved >= 0) return saved;
     const firstUnsent = cues.findIndex((cue) => cue.kind === 'me' && !copiedCommands[cue.text]);
@@ -208,7 +209,7 @@ export function TeleprompterModal({
 
   function goToCue(index: number) {
     const next = Math.max(0, Math.min(cues.length - 1, index));
-    setIndex(next);
+    setCueIndex(next);
     onSaveCue(cues[next]?.key ?? null);
   }
 
@@ -220,8 +221,8 @@ export function TeleprompterModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.target instanceof Element && e.target.closest('button') && ['Enter', ' '].includes(e.key)) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== 'Escape' && (isInteractiveTarget(e.target) || cues.length === 0)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();

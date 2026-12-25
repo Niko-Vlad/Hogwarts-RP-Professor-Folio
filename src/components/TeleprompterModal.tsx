@@ -179,6 +179,48 @@ function buildCueSlides(lesson: FlattenedLesson): CueSlide[] {
   return cues;
 }
 
+function PhaseTimer() {
+  const [elapsed, setElapsed] = useState(0);
+  const [started, setStarted] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    if (started === null) return;
+    const timer = window.setInterval(() => setNow(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [started]);
+
+  const seconds = Math.floor((elapsed + (started === null ? 0 : now - started)) / 1000);
+  function toggle() {
+    const time = performance.now();
+    if (started === null) {
+      setNow(time);
+      setStarted(time);
+    } else {
+      setElapsed(elapsed + time - started);
+      setStarted(null);
+    }
+  }
+
+  return (
+    <div role="group" aria-label="Phase timer" className="flex items-center gap-2 text-xs">
+      <span role="timer" className="tabular-nums">
+        {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+      </span>
+      <button type="button" className="folio-hover rounded-lg px-2 py-1 border" onClick={toggle}>
+        {started !== null ? 'Pause' : elapsed ? 'Resume' : 'Start timer'}
+      </button>
+      <button type="button" aria-label="Reset phase timer" className="folio-hover rounded-lg px-2 py-1"
+        onClick={() => {
+          setStarted(null);
+          setElapsed(0);
+        }}>
+        Reset
+      </button>
+    </div>
+  );
+}
+
 export function TeleprompterModal({
   isOpen,
   lesson,
@@ -207,6 +249,8 @@ export function TeleprompterModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof Element && e.target.closest('button') && ['Enter', ' '].includes(e.key)) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -304,6 +348,7 @@ export function TeleprompterModal({
           </div>
 
           <div className="flex items-center gap-2.5">
+            <PhaseTimer key={current.phase} />
             <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--ink-subtle)' }}>
               Cue {cueIndex + 1} of {cues.length}
             </span>

@@ -54,3 +54,7 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# Local build/test tools and quarantined personal data
+.build-cache/
+folio-data.corrupt-*.json

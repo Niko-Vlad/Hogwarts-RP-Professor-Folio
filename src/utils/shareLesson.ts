@@ -1,3 +1,4 @@
+import { isValidLessonStructure } from './lessonValidation';
 import type { CustomLessonRecord, FlattenedLesson, SubjectId, YearBandKey } from '../types/curriculum';
 
 const SHARE_PREFIX = 'HOGWARTS_FOLIO_LESSON_V1:';
@@ -23,23 +24,6 @@ export function encodeSharedLesson(lesson: FlattenedLesson): string {
   return `${SHARE_PREFIX}${btoa(binary)}`;
 }
 
-const VALID_SUBJECTS: SubjectId[] = [
-  'charms',
-  'dada',
-  'potions',
-  'transfiguration',
-  'herbology',
-  'history',
-  'astronomy',
-  'flying',
-  'beasts',
-  'divination',
-  'muggle',
-  'theory',
-];
-
-const VALID_YEARS: YearBandKey[] = ['y12', 'y34', 'y57'];
-
 export function decodeSharedLesson(
   raw: string
 ): { ok: true; record: CustomLessonRecord } | { ok: false; error: string } {
@@ -63,19 +47,11 @@ export function decodeSharedLesson(
       return { ok: false, error: 'Unrecognized share code format.' };
     }
 
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      typeof parsed.title !== 'string' ||
-      typeof parsed.canon !== 'string' ||
-      !VALID_SUBJECTS.includes(parsed.subjectId as SubjectId) ||
-      !VALID_YEARS.includes(parsed.yearKey as YearBandKey) ||
-      !parsed.opening ||
-      !parsed.core ||
-      !parsed.practice ||
-      !parsed.closing
-    ) {
-      return { ok: false, error: 'Shared lesson payload is missing required fields.' };
+    if (parsed && 'v' in parsed && parsed.v !== 1) {
+      return { ok: false, error: 'Unsupported shared lesson version.' };
+    }
+    if (!isValidLessonStructure(parsed)) {
+      return { ok: false, error: 'Shared lesson contains incomplete or invalid lesson fields.' };
     }
 
     const now = Date.now();

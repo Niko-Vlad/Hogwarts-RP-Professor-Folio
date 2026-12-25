@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "validate": "node scripts/validate-curriculum.mjs",
     "desktop:dev": "npm run build && electron .",
-    "build:exe": "npm run build && electron-builder --win portable"
+    "build:exe": "npm run build && electron-builder --win portable",
+    "test": "node --require ./scripts/register-typescript.cjs --test tests/*.test.cjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

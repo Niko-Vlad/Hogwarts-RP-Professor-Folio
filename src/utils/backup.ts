@@ -1,3 +1,4 @@
+import { isRecord, isSubjectId, isValidLessonStructure } from './lessonValidation';
 import { normalizeHouseTheme } from '../data/themes';
 import type {
   ClassLogEntry,
@@ -79,40 +80,21 @@ export function parseBackupJson(
       }
       result.marginNotes = cleanNotes;
     }
-    if (Array.isArray(obj.customLessons)) {
-      result.customLessons = obj.customLessons.filter(
-        (c): c is FolioBackupPayload['customLessons'][number] =>
-          !!c &&
-          typeof c === 'object' &&
-          typeof (c as { id?: unknown }).id === 'string' &&
-          typeof (c as { title?: unknown }).title === 'string' &&
-          typeof (c as { subjectId?: unknown }).subjectId === 'string' &&
-          typeof (c as { yearKey?: unknown }).yearKey === 'string' &&
-          typeof (c as { opening?: unknown }).opening === 'object' &&
-          typeof (c as { core?: unknown }).core === 'object' &&
-          typeof (c as { practice?: unknown }).practice === 'object' &&
-          typeof (c as { closing?: unknown }).closing === 'object'
-      );
-    }
-    if (obj.lessonOverrides && typeof obj.lessonOverrides === 'object' && !Array.isArray(obj.lessonOverrides)) {
-      const cleanOverrides: Record<string, LessonOverrideRecord> = {};
-      for (const [k, v] of Object.entries(obj.lessonOverrides as Record<string, unknown>)) {
-        if (
-          v &&
-          typeof v === 'object' &&
-          typeof (v as { id?: unknown }).id === 'string' &&
-          typeof (v as { title?: unknown }).title === 'string' &&
-          typeof (v as { subjectId?: unknown }).subjectId === 'string' &&
-          typeof (v as { yearKey?: unknown }).yearKey === 'string' &&
-          typeof (v as { opening?: unknown }).opening === 'object' &&
-          typeof (v as { core?: unknown }).core === 'object' &&
-          typeof (v as { practice?: unknown }).practice === 'object' &&
-          typeof (v as { closing?: unknown }).closing === 'object'
-        ) {
-          cleanOverrides[k] = v as LessonOverrideRecord;
-        }
+    if ('customLessons' in obj) {
+      if (!Array.isArray(obj.customLessons) || obj.customLessons.some(
+        (lesson) => !isValidLessonStructure(lesson) || typeof lesson.id !== 'string' || !lesson.id.trim()
+      )) {
+        return { ok: false, error: 'Backup contains an invalid custom lesson. Nothing was restored.' };
       }
-      result.lessonOverrides = cleanOverrides;
+      result.customLessons = obj.customLessons as FolioBackupPayload['customLessons'];
+    }
+    if ('lessonOverrides' in obj) {
+      if (!isRecord(obj.lessonOverrides) || Object.entries(obj.lessonOverrides).some(
+        ([id, lesson]) => !isValidLessonStructure(lesson) || lesson.id !== id
+      )) {
+        return { ok: false, error: 'Backup contains an invalid lesson edit. Nothing was restored.' };
+      }
+      result.lessonOverrides = obj.lessonOverrides as Record<string, LessonOverrideRecord>;
     }
     if (Array.isArray(obj.hiddenBuiltinIds)) {
       result.hiddenBuiltinIds = obj.hiddenBuiltinIds.filter((x): x is string => typeof x === 'string');
@@ -161,7 +143,7 @@ export function parseBackupJson(
     }
     if (typeof obj.globalHotkeysEnabled === 'boolean') result.globalHotkeysEnabled = obj.globalHotkeysEnabled;
     if (typeof obj.onboardingCompleted === 'boolean') result.onboardingCompleted = obj.onboardingCompleted;
-    if (typeof obj.primarySubjectId === 'string') result.primarySubjectId = obj.primarySubjectId as SubjectId;
+    if (isSubjectId(obj.primarySubjectId)) result.primarySubjectId = obj.primarySubjectId as SubjectId;
     if (
       obj.chatFormat === 'me' ||
       obj.chatFormat === 'asterisk' ||
@@ -173,7 +155,7 @@ export function parseBackupJson(
       result.chatFormat = obj.chatFormat;
     }
     if (typeof obj.customChatPrefix === 'string') result.customChatPrefix = obj.customChatPrefix;
-    if (typeof obj.lastSubjectId === 'string') result.lastSubjectId = obj.lastSubjectId as SubjectId;
+    if (isSubjectId(obj.lastSubjectId)) result.lastSubjectId = obj.lastSubjectId as SubjectId;
     if (obj.lastYearKey === 'y12' || obj.lastYearKey === 'y34' || obj.lastYearKey === 'y57') {
       result.lastYearKey = obj.lastYearKey as YearBandKey;
     }

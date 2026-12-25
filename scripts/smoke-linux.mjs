@@ -13,22 +13,31 @@ assert(isAbsolute(executable));
 assert.notEqual(process.getuid(), 0, 'Launch Folio as a desktop user');
 let profile;
 
+// Chromium can spawn its children from worker threads. Walk PPid links
+// instead of relying on the children of the main thread alone.
 async function findRenderer(parent) {
-  const children = await readFile('/proc/' + parent + '/task/' + parent + '/children', 'utf8');
-  for (const pid of children.trim().split(/\s+/).filter(Boolean)) {
-    const dir = '/proc/' + pid;
+  const parents = new Map();
+  const renderers = [];
+  for (const pid of await readdir('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
     try {
-      const args = (await readFile(dir + '/cmdline', 'utf8')).split('\0');
-      if (args.includes('--type=renderer')) {
-        const status = await readFile(dir + '/status', 'utf8');
-        assert.match(status, /^Seccomp:\s+2$/m);
-        assert.match(status, /^NoNewPrivs:\s+1$/m);
-        return true;
-      }
-      if (args.includes('--type=zygote') && await findRenderer(pid)) return true;
+      const status = await readFile('/proc/' + pid + '/status', 'utf8');
+      parents.set(Number(pid), Number(status.match(/^PPid:\s+(\d+)/m)?.[1]));
+      if (!status.includes('Uid:\t' + process.getuid() + '\t')) continue;
+      const args = (await readFile('/proc/' + pid + '/cmdline', 'utf8')).split('\0');
+      if (args.includes('--type=renderer')) renderers.push({ pid: Number(pid), status });
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if (!['ENOENT', 'ESRCH', 'EACCES'].includes(error.code)) throw error;
     }
+  }
+
+  for (const renderer of renderers) {
+    let pid = renderer.pid;
+    while (pid && pid !== parent) pid = parents.get(pid);
+    if (pid !== parent) continue;
+    assert.match(renderer.status, /^Seccomp:\s+2$/m);
+    assert.match(renderer.status, /^NoNewPrivs:\s+1$/m);
+    return true;
   }
   return false;
 }

@@ -1,6 +1,7 @@
 {
   "name": "hogwarts-professors-lesson-folio",
   "description": "Offline Harry Potter RP lesson planner, teleprompter, and emote companion for Hogwarts professors.",
+  "homepage": "https://github.com/Niko-Vlad/Hogwarts-RP-Professor-Folio",
   "author": "Hogwarts RP Faculty Edition",
   "license": "MIT",
   "private": true,
@@ -12,6 +13,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "build:linux": "npm run build && electron-builder --linux AppImage deb --x64 --publish never",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "validate": "node scripts/validate-curriculum.mjs",
@@ -47,6 +49,20 @@
       "build/icon.png",
       "package.json"
     ],
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Education",
+      "extraFiles": [{ "from": "build/linux/AppRun", "to": "AppRun" }],
+      "executableName": "hogwarts-folio",
+      "icon": "build/icon.png",
+      "artifactName": "Hogwarts-Folio-${version}-${arch}.${ext}"
+    },
+    "appImage": {
+      "executableArgs": []
+    },
+    "deb": {
+      "maintainer": "Hogwarts RP Faculty Edition <noreply@github.com>"
+    },
     "win": {
       "target": [
         {

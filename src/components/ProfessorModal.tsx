@@ -390,7 +390,7 @@ export function ProfessorModal({
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--accent-ink)' }}>
                       <Keyboard className="w-3.5 h-3.5" />
-                      <span>Windows App Global Hotkeys (No Alt-Tab)</span>
+                      <span>Desktop Global Hotkeys (No Alt-Tab)</span>
                     </h3>
                     <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>
                       Copy emotes even while your RP game window has focus
@@ -413,7 +413,7 @@ export function ProfessorModal({
                             }
                       }
                     >
-                      {isElectron ? 'Windows App Active' : 'Works in .exe'}
+                      {isElectron ? 'Desktop App Active' : 'Desktop app only'}
                     </span>
                     <button
                       type="button"

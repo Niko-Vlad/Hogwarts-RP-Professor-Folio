@@ -1,0 +1,77 @@
+name: Linux desktop
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  push:
+    branches: [feat/linux-appimage]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run validate
+      - run: npm run build:linux
+      - name: Check the actual AppImage entry point
+        run: |
+          set -eu
+          chmod +x release/*.AppImage
+          release/*.AppImage --appimage-extract > /dev/null
+          cmp build/linux/AppRun squashfs-root/AppRun
+          if grep -F -- '--no-sandbox' squashfs-root/*.desktop; then exit 1; fi
+      - name: Install per-app namespace support on Ubuntu 24.04
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          set -eu
+          sudo install -d -m 0755 /opt/hogwarts-folio-image
+          sudo install -m 0755 release/*.AppImage /opt/hogwarts-folio-image/Folio.AppImage
+          sudo install -m 0644 build/linux/hogwarts-folio-image /etc/apparmor.d/hogwarts-folio-image
+          sudo apparmor_parser -r /etc/apparmor.d/hogwarts-folio-image
+      - name: Run the packaged AppImage twice before installing the deb
+        run: |
+          set -eu
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          image="$(realpath release/*.AppImage)"
+          if [ -x /opt/hogwarts-folio-image/Folio.AppImage ]; then
+            image=/opt/hogwarts-folio-image/Folio.AppImage
+            sudo apt-get install -y libfuse2t64
+          else
+            sudo apt-get install -y libfuse2
+          fi
+          xvfb-run -a node scripts/smoke-linux.mjs "$image"
+      - name: Install the Ubuntu package and test two launches
+        run: |
+          set -eu
+          sudo apt-get install -y ./release/*.deb
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          export XDG_CACHE_HOME="$(mktemp -d)"
+          xvfb-run -a node scripts/smoke-linux.mjs /usr/bin/hogwarts-folio
+      - name: Prepare tested packages
+        run: |
+          cd release
+          cp ../build/linux/hogwarts-folio-image .
+          sha256sum *.deb *.AppImage hogwarts-folio-image > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Linux-x64-${{ matrix.os }}
+          path: |
+            release/*.deb
+            release/*.AppImage
+            release/hogwarts-folio-image
+            release/SHA256SUMS-linux.txt
+          if-no-files-found: error

@@ -97,6 +97,58 @@ npm run dev
 
 ---
 
+## Linux desktop (x86-64)
+
+Download the archive for your Ubuntu version from the Linux desktop workflow and unzip it in a new directory. Verify the source of the build before installing it. From the extracted directory, check the files against the included checksums.
+
+~~~sh
+sha256sum -c SHA256SUMS-linux.txt
+~~~
+
+### AppImage on Ubuntu 22.04
+
+~~~sh
+sudo apt install libfuse2
+chmod +x ./Hogwarts-Folio-*.AppImage
+./Hogwarts-Folio-*.AppImage
+~~~
+
+### AppImage on Ubuntu 24.04
+
+Ubuntu 24.04 restricts user namespaces. Electron needs them to create its sandbox. This installation uses an AppArmor profile for one root-owned executable. The profile grants that application permission to create user namespaces. The path is part of the profile. Run the following installation steps once, then start Folio as your regular account.
+
+~~~sh
+sudo apt install libfuse2t64
+sudo install -d -m 0755 /opt/hogwarts-folio-image
+sudo install -m 0755 ./Hogwarts-Folio-*.AppImage /opt/hogwarts-folio-image/Folio.AppImage
+sudo install -m 0644 ./hogwarts-folio-image /etc/apparmor.d/hogwarts-folio-image
+sudo apparmor_parser -r /etc/apparmor.d/hogwarts-folio-image
+/opt/hogwarts-folio-image/Folio.AppImage
+~~~
+
+For updates, close Folio and repeat the image installation step with the new verified file. To uninstall after closing Folio, remove the image and its application profile.
+
+~~~sh
+sudo rm /opt/hogwarts-folio-image/Folio.AppImage
+sudo apparmor_parser -R /etc/apparmor.d/hogwarts-folio-image
+sudo rm /etc/apparmor.d/hogwarts-folio-image
+sudo rmdir /opt/hogwarts-folio-image
+~~~
+
+### Debian package on either Ubuntu version
+
+~~~sh
+sudo apt install ./Hogwarts-Folio-*.deb
+hogwarts-folio
+~~~
+
+
+To build both packages from a Linux checkout with Node.js 22, run `npm ci --legacy-peer-deps` followed by `npm run build:linux`. Packages appear in `release/`.
+
+Profiles and the recovery copy live in Electron’s user data folder under XDG_CONFIG_HOME (usually ~/.config). Use Settings → Open Folder to find the exact location. To transfer from Windows, export a JSON backup and restore it in Settings. Global shortcuts and always-on-top behavior depend on your desktop and Wayland compositor.
+
+The Linux workflow starts the AppImage twice before installing the Debian package on each Ubuntu version. It checks profile writes, seccomp filtering and NoNewPrivs, then repeats the checks for the installed Debian application.
+
 ## License & Disclaimer
 
 Released under the [MIT License](LICENSE).

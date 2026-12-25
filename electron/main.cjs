@@ -46,6 +46,10 @@ function isDirWritable(dirPath) {
 }
 
 function resolveDataFilePath() {
+  // AppImages are mounted read-only. Keep profiles stable across upgrades.
+  if (process.platform === 'linux') {
+    return path.join(app.getPath('userData'), 'folio-data.json');
+  }
   const candidates = [];
   if (process.env.PORTABLE_EXECUTABLE_DIR) {
     candidates.push(process.env.PORTABLE_EXECUTABLE_DIR);
@@ -292,7 +296,7 @@ function registerDesktopIpc() {
   ipcMain.on('desktop:set-titlebar-surface', (_event, mode) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
-      if (typeof mainWindow.setTitleBarOverlay === 'function') {
+      if (process.platform !== 'linux' && typeof mainWindow.setTitleBarOverlay === 'function') {
         mainWindow.setTitleBarOverlay(getTitleBarOverlayOptions(mode));
       }
     } catch {
@@ -388,8 +392,10 @@ function createWindow(port) {
     minHeight: 640,
     backgroundColor: '#11100e',
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: getTitleBarOverlayOptions('dark'),
+    ...(process.platform === 'linux' ? {} : {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: getTitleBarOverlayOptions('dark'),
+    }),
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     title: "Hogwarts Professor's Folio — 1890 Faculty Companion",
     webPreferences: {
@@ -399,6 +405,12 @@ function createWindow(port) {
       sandbox: true,
     },
   });
+
+  if (process.platform === 'linux' && process.argv.includes('--folio-report-renderer')) {
+    win.webContents.once('did-finish-load', () => {
+      console.log('Folio renderer PID ' + win.webContents.getOSProcessId());
+    });
+  }
 
   win.setMenuBarVisibility(false);
 

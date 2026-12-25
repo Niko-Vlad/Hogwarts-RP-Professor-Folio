@@ -18,6 +18,7 @@ async function launch(previousRevision) {
     for (let attempt = 0; attempt < 80; attempt++) {
       await delay(250);
       assert.equal(child.exitCode, null, 'Folio closed during startup');
+      assert.equal(child.signalCode, null, 'Folio received a signal during startup');
       if (!profile) {
         const files = await readdir(config, { recursive: true });
         const found = files.find((file) => file.endsWith('/folio-data.json'));
@@ -37,7 +38,7 @@ async function launch(previousRevision) {
     }
     throw new Error('Timed out waiting for an autosave under XDG_CONFIG_HOME');
   } finally {
-    if (child.exitCode === null) child.kill('SIGTERM');
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     await done;
   }
 }

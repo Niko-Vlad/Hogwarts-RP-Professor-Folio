@@ -2051,13 +2051,14 @@ export default function App() {
         </>
       )}
       <WizardingEffectsOverlay
+        lowResourceMode={lowResourceMode}
         houseTheme={houseTheme}
         marauderMapActive={marauderMapActive}
         peevesActive={peevesActive}
-        patronusPulseId={lowResourceMode ? 0 : patronusPulseId}
-        owlFlightId={lowResourceMode ? 0 : owlFlightId}
-        timeTurnerPulseId={lowResourceMode ? 0 : timeTurnerPulseId}
-        obliviatePulseId={lowResourceMode ? 0 : obliviatePulseId}
+        patronusPulseId={patronusPulseId}
+        owlFlightId={owlFlightId}
+        timeTurnerPulseId={timeTurnerPulseId}
+        obliviatePulseId={obliviatePulseId}
         rosterStudents={classRoster}
         onDismissPeeves={() => {
           setPeevesActive(false);

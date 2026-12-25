@@ -13,11 +13,11 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
+    "build:linux": "npm run build && electron-builder --linux AppImage deb --x64 --publish never",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "validate": "node scripts/validate-curriculum.mjs",
     "desktop:dev": "npm run build && electron .",
-    "build:linux": "npm run build && electron-builder --linux AppImage deb --x64 --publish never",
     "build:exe": "npm run build && electron-builder --win portable"
   },
   "dependencies": {

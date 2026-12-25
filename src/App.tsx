@@ -213,6 +213,7 @@ export default function App() {
   );
   const [recentLessonIds, setRecentLessonIds] = useLocalStorage<string[]>('clr_hogwarts_recents_v1', []);
   const [classRoster, setClassRoster] = useLocalStorage<RosterStudent[]>('clr_hogwarts_roster_v1', []);
+  const eligibleStudents = classRoster.filter((s) => s.attendance !== 'absent');
   const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
 
   const [subjectId, setSubjectId] = useLocalStorage<SubjectId>('clr_hogwarts_last_subject_v1', 'charms');
@@ -720,7 +721,7 @@ export default function App() {
   }, [mergedLessons, scheduleArray]);
 
   const activeStudent = useMemo(
-    () => classRoster.find((s) => s.id === activeStudentId) ?? null,
+    () => classRoster.find((s) => s.id === activeStudentId && s.attendance !== 'absent') ?? null,
     [classRoster, activeStudentId]
   );
 
@@ -1183,7 +1184,11 @@ export default function App() {
     const rect = e.currentTarget.getBoundingClientRect();
     emitWandSparks(rect.left + rect.width / 2, rect.top + rect.height / 2);
 
+    const attendance = classRoster.flatMap(({ id, name, attendance }) =>
+      attendance ? [{ studentId: id, name, status: attendance }] : []
+    );
     const newEntry: ClassLogEntry = {
+      attendance,
       id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       lessonId: activeLesson.id,
       lessonTitle: activeLesson.title,
@@ -1194,6 +1199,9 @@ export default function App() {
       notes: marginNotes[activeLesson.id]?.trim() || '',
     };
     setClassLogbook((prev) => [newEntry, ...prev]);
+    if (attendance.length) {
+      setClassRoster((prev) => prev.map((student) => ({ ...student, attendance: undefined })));
+    }
     showToast(
       nextCount === 1
         ? `Stamped "${activeLesson.title}" as Taught`
@@ -1312,9 +1320,9 @@ export default function App() {
   };
 
   const handleFairPickStudent = () => {
-    if (classRoster.length === 0) return;
-    const minCalls = Math.min(...classRoster.map((s) => s.calledCount));
-    const pool = classRoster.filter((s) => s.calledCount === minCalls);
+    if (!eligibleStudents.length) return showToast('No students available to call');
+    const minCalls = Math.min(...eligibleStudents.map((s) => s.calledCount));
+    const pool = eligibleStudents.filter((s) => s.calledCount === minCalls);
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     if (!chosen) return;
     setActiveStudentId(chosen.id);
@@ -1325,11 +1333,44 @@ export default function App() {
   };
 
   const handleRemoveStudent = (id: string) => {
-    setClassRoster((prev) => prev.filter((s) => s.id !== id));
-    if (activeStudentId === id) setActiveStudentId(null);
+    const student = classRoster.find((s) => s.id === id);
+    if (!student) return;
+    const remove = () => {
+      setClassRoster((prev) => prev.filter((s) => s.id !== id));
+      if (activeStudentId === id) setActiveStudentId(null);
+    };
+    if (student.house || student.profileNotes || student.attendance) {
+      setConfirmState({
+        open: true,
+        title: 'Remove student profile?',
+        description: 'This deletes the profile and current attendance for ' + student.name + '. Logged attendance stays in the logbook.',
+        confirmLabel: 'Remove',
+        destructive: true,
+        onConfirm: () => {
+          remove();
+          setConfirmState(null);
+        },
+      });
+    } else remove();
   };
 
   const handleClearRoster = () => {
+    if (classRoster.some((s) => s.house || s.profileNotes || s.attendance)) {
+      setConfirmState({
+        open: true,
+        title: 'Clear student profiles?',
+        description: 'This removes all profiles, notes and current marks. Logged attendance stays in the logbook.',
+        confirmLabel: 'Clear roster',
+        destructive: true,
+        onConfirm: () => {
+          setConfirmState(null);
+          clearRoster();
+        },
+      });
+    } else clearRoster();
+  };
+
+  const clearRoster = () => {
     const prevRoster = [...classRoster];
     setClassRoster([]);
     setActiveStudentId(null);
@@ -1967,7 +2008,7 @@ export default function App() {
           showChatPreview={showChatPreview}
           chatFormat={chatFormat}
           customChatPrefix={customChatPrefix}
-          rosterStudents={classRoster}
+          rosterStudents={eligibleStudents}
           activeStudentName={activeStudent?.name ?? null}
           onCopyNextMe={handleCopyNextMe}
           onCopyCommand={handleCopyCommand}
@@ -1985,7 +2026,7 @@ export default function App() {
           professorName={professorName}
           chatFormat={chatFormat}
           customChatPrefix={customChatPrefix}
-          rosterStudents={classRoster}
+          rosterStudents={eligibleStudents}
           activeStudentName={activeStudent?.name ?? null}
           sfxEnabled={sfxEnabled}
           onFairPickStudent={handleFairPickStudent}
@@ -2038,7 +2079,7 @@ export default function App() {
         owlFlightId={owlFlightId}
         timeTurnerPulseId={timeTurnerPulseId}
         obliviatePulseId={obliviatePulseId}
-        rosterStudents={classRoster}
+        rosterStudents={eligibleStudents}
         onDismissPeeves={() => {
           setPeevesActive(false);
           setCandleCommand((prev) => ({ id: (prev?.id ?? 0) + 1, type: 'calm' }));
@@ -2312,6 +2353,11 @@ export default function App() {
             isCurrentScheduled={activeLesson ? scheduleIds.has(activeLesson.id) : false}
             onChangeTab={setCompanionTab}
             onClose={() => setCompanionTab(null)}
+            logbook={classLogbook}
+            onEditStudent={(student) => {
+              setClassRoster((prev) => prev.map((s) => s.id === student.id ? student : s));
+              if (student.attendance === 'absent' && activeStudentId === student.id) setActiveStudentId(null);
+            }}
             onAddStudents={handleAddStudents}
             onCallStudent={handleCallStudent}
             onFairPickStudent={handleFairPickStudent}
@@ -2527,7 +2573,7 @@ export default function App() {
           showChatPreview={showChatPreview}
           chatFormat={chatFormat}
           customChatPrefix={customChatPrefix}
-          rosterStudents={classRoster}
+          rosterStudents={eligibleStudents}
           activeStudent={activeStudent}
           onCopyCommand={handleCopyCommand}
           onCopySpokenText={handleCopySpokenText}
@@ -2598,6 +2644,12 @@ export default function App() {
         taughtIds={taughtIds}
         taughtCounts={taughtCounts}
         logbook={classLogbook}
+        onCorrectAttendance={(entryId, studentId, status) =>
+          setClassLogbook((prev) => prev.map((entry) => entry.id !== entryId ? entry : {
+            ...entry,
+            attendance: entry.attendance?.map((row) => row.studentId === studentId ? { ...row, status } : row),
+          }))
+        }
         onSelectSubject={handleSelectSubject}
         onUpdateLogNote={(entryId, notes) =>
           setClassLogbook((prev) => prev.map((e) => (e.id === entryId ? { ...e, notes } : e)))
@@ -2715,7 +2767,7 @@ export default function App() {
         professorName={professorName}
         chatFormat={chatFormat}
         customChatPrefix={customChatPrefix}
-        rosterStudents={classRoster}
+        rosterStudents={eligibleStudents}
         activeStudentName={activeStudent?.name ?? null}
         sfxEnabled={sfxEnabled}
         onFairPickStudent={handleFairPickStudent}

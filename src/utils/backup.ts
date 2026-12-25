@@ -127,7 +127,20 @@ export function parseBackupJson(
           typeof (m as { command?: unknown }).command === 'string'
       );
     }
+    const validStatus = (value: unknown) => value === 'present' || value === 'absent';
     if (Array.isArray(obj.classLogbook)) {
+      for (const entry of obj.classLogbook) {
+        if (entry?.attendance === undefined) continue;
+        const ids = new Set<string>();
+        if (!Array.isArray(entry.attendance)) return { ok: false, error: 'Invalid attendance list.' };
+        for (const row of entry.attendance) {
+          if (!row || typeof row.studentId !== 'string' || !row.studentId.trim() || ids.has(row.studentId) ||
+              typeof row.name !== 'string' || !validStatus(row.status)) {
+            return { ok: false, error: 'Invalid or duplicate attendance record.' };
+          }
+          ids.add(row.studentId);
+        }
+      }
       result.classLogbook = obj.classLogbook.filter(
         (e): e is ClassLogEntry =>
           !!e &&
@@ -182,14 +195,18 @@ export function parseBackupJson(
       result.recentLessonIds = obj.recentLessonIds.filter((x): x is string => typeof x === 'string').slice(0, 12);
     }
     if (Array.isArray(obj.classRoster)) {
-      result.classRoster = obj.classRoster.filter(
-        (r): r is RosterStudent =>
-          !!r &&
-          typeof r === 'object' &&
-          typeof (r as { id?: unknown }).id === 'string' &&
-          typeof (r as { name?: unknown }).name === 'string' &&
-          typeof (r as { calledCount?: unknown }).calledCount === 'number'
-      );
+      const ids = new Set<string>();
+      for (const student of obj.classRoster) {
+        if (!student || typeof student.id !== 'string' || !student.id.trim() || ids.has(student.id) ||
+            typeof student.name !== 'string' || !Number.isSafeInteger(student.calledCount) || student.calledCount < 0 ||
+            (student.profileNotes !== undefined && typeof student.profileNotes !== 'string') ||
+            (student.house !== undefined && !['gryffindor', 'hufflepuff', 'ravenclaw', 'slytherin'].includes(student.house)) ||
+            (student.attendance !== undefined && !validStatus(student.attendance))) {
+          return { ok: false, error: 'Invalid or duplicate student profile.' };
+        }
+        ids.add(student.id);
+      }
+      result.classRoster = obj.classRoster as RosterStudent[];
     }
 
     return { ok: true, data: result };

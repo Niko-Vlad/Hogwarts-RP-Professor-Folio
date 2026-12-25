@@ -61,6 +61,15 @@ export interface RosterStudent {
   id: string;
   name: string;
   calledCount: number;
+  profileNotes?: string;
+  house?: HouseTheme;
+  attendance?: 'present' | 'absent';
+}
+
+export interface AttendanceRecord {
+  studentId: string;
+  name: string;
+  status: 'present' | 'absent';
 }
 
 export interface MeCommand {
@@ -153,6 +162,7 @@ export interface QuickMacro {
 }
 
 export interface ClassLogEntry {
+  attendance?: AttendanceRecord[];
   id: string;
   lessonId: string;
   lessonTitle: string;
